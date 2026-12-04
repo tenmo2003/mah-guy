@@ -20,7 +20,8 @@ destination it installs globally, into your home directory, for every project.
 
 AGENTS.md, .agents/skills/ and .agents/agents/ are always installed; opencode
 and most other harnesses read them without further setup. Each harness links
-the subagents into its own agents folder (Cursor also reads .grok/agents/).
+the subagents into its own agents folder (Cursor also reads .grok/agents/);
+Codex gets them converted to TOML.
 
 Globally, AGENTS.md goes to ~/.agents/ and each harness links its own
 instructions file to it. Global hooks step aside in projects that have their
@@ -96,6 +97,19 @@ link_agents() {
     done
 }
 
+install_codex_agents() {
+    local target_dir=$1 agent toml
+    for agent in "$SCRIPT_DIR"/agents/agents/*.md; do
+        toml=$(mktemp)
+        if node "$SCRIPT_DIR/lib/agent-toml.cjs" "$agent" >"$toml"; then
+            install_file "$toml" "$target_dir/$(basename "$agent" .md).toml"
+        else
+            NOTES+=("Codex: skipped ${agent##*/}, it could not be converted.")
+        fi
+        rm -f "$toml"
+    done
+}
+
 install_config() {
     node "$SCRIPT_DIR/lib/install-config.cjs" "$1" "$2" "$HOOKS_DIR" "${3:-}" ||
         NOTES+=("Skipped ${2#"$DESTINATION"/}: fix its JSON and run setup again.")
@@ -122,6 +136,7 @@ install_global() {
     if has_target codex; then
         link_file "$agents_md" "$codex_home/AGENTS.md"
         install_config "$SCRIPT_DIR/targets/codex/hooks.json" "$codex_home/hooks.json"
+        install_codex_agents "$codex_home/agents"
         NOTES+=("Codex: review the new hooks with /hooks before they run.")
     fi
     if has_target antigravity; then
@@ -167,6 +182,7 @@ fi
 
 if has_target codex; then
     install_file "$SCRIPT_DIR/targets/codex/hooks.json" "$DESTINATION/.codex/hooks.json"
+    install_codex_agents "$DESTINATION/.codex/agents"
     NOTES+=("Codex: trust the project, then review the new hooks with /hooks before they run.")
 fi
 

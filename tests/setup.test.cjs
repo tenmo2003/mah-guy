@@ -86,6 +86,7 @@ test("leaves out the agents folders of harnesses that are not targets", () => {
   const dest = tempDir();
   setup(dest, "--target", "codex");
   assert.ok(exists(dest, ".agents/agents/comment-sicko.md"));
+  assert.match(fs.readFileSync(path.join(dest, ".codex/agents/comment-sicko.toml"), "utf8"), /^name = "comment-sicko"\n/);
   for (const dir of [".claude", ".grok", ".github"]) assert.ok(!exists(dest, dir), dir);
 });
 
@@ -234,6 +235,7 @@ test("installs into the home directory when no destination is given", () => {
   for (const dir of [".claude/agents", ".grok/agents", ".copilot/agents"]) {
     assert.equal(fs.readlinkSync(path.join(home, dir, "comment-sicko.md")), agent, dir);
   }
+  assert.ok(exists(home, ".codex/agents/comment-sicko.toml"));
 });
 
 test("merges into existing global settings and keeps the user's own", () => {
