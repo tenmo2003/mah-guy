@@ -21,6 +21,7 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 const { decideNotification, getMinTurnSeconds, loadState, saveState } = require('./lib/task-notify-decision.cjs');
 const { normalize, readPayload, parseHarness } = require('./lib/hook-io.cjs');
+const { projectRoot } = require('./lib/project-scope.cjs');
 
 // Toasts only show for a registered app id; borrow PowerShell's.
 const TOAST_APP_ID = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe';
@@ -163,6 +164,7 @@ function main() {
   const harness = parseHarness(harnessArg);
   const appName = HARNESS_LABELS[harness];
   const data = normalize(readPayload(), event ? { event } : {});
+  if (projectRoot(__dirname, data.cwd) === null) return;
   const state = loadState(data.sessionId);
   const decision = decideNotification(data, state, {
     minTurnSeconds: getMinTurnSeconds(),

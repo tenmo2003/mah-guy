@@ -7,11 +7,12 @@ set -u
 
 harness="${1:-claude}"
 hooks_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-{ read -r active; read -r session; } < <(node "$hooks_dir/lib/hook-io.cjs" get "$harness" "${2:--}" stopActive sessionId) || exit 0
+{ read -r active; read -r session; read -r cwd; } < <(node "$hooks_dir/lib/hook-io.cjs" get "$harness" "${2:--}" stopActive sessionId cwd) || exit 0
 [ "$active" = "true" ] && exit 0
 session="${session:-default}"
 
-cd "$hooks_dir/../.." || exit 0
+root="$(node "$hooks_dir/lib/project-scope.cjs" "$hooks_dir" "$cwd")" || exit 0
+cd "$root" || exit 0
 git rev-parse --is-inside-work-tree >/dev/null 2>&1 || exit 0
 
 changed="$(git status --porcelain -uall | cut -c4- |

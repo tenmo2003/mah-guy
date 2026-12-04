@@ -5,8 +5,10 @@
 set -u
 
 hooks_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-root="$(cd -- "$hooks_dir/../.." && pwd)"
-files="$(node "$hooks_dir/lib/hook-io.cjs" get "${1:-claude}" "${2:--}" filePaths)" || exit 0
+payload="$(cat)"
+cwd="$(node "$hooks_dir/lib/hook-io.cjs" get "${1:-claude}" "${2:--}" cwd <<<"$payload")" || exit 0
+root="$(node "$hooks_dir/lib/project-scope.cjs" "$hooks_dir" "$cwd")" || exit 0
+files="$(node "$hooks_dir/lib/hook-io.cjs" get "${1:-claude}" "${2:--}" filePaths <<<"$payload")" || exit 0
 cd "$root" || exit 0
 
 has_tool_section() { [ -f pyproject.toml ] && grep -q "^\[tool\.$1" pyproject.toml; }
