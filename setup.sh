@@ -8,7 +8,8 @@ usage() {
     cat <<EOF
 Usage: setup.sh [--target LIST] [destination]
 
-Installs the shared agent setup into destination (default: \$PWD).
+Installs the shared agent setup into the project at destination. Without a
+destination it installs globally, into your home directory, for every project.
 
   --target LIST   comma-separated harnesses (default: all)
                   claude       Claude Code       (CLAUDE.md, .claude/)
@@ -19,11 +20,15 @@ Installs the shared agent setup into destination (default: \$PWD).
 
 AGENTS.md and .agents/skills/ are always installed; opencode and most other
 harnesses read them without further setup.
+
+Globally, AGENTS.md goes to ~/.agents/ and each harness links its own
+instructions file to it. Global hooks step aside in projects that have their
+own .agents/hooks/, so a hook never runs twice.
 EOF
 }
 
 TARGETS=$ALL_TARGETS
-DESTINATION=$PWD
+DESTINATION=""
 while [[ $# -gt 0 ]]; do
     case $1 in
     --target) TARGETS=${2:?--target needs a value}; shift 2 ;;
@@ -32,6 +37,12 @@ while [[ $# -gt 0 ]]; do
     *) DESTINATION=$1; shift ;;
     esac
 done
+
+GLOBAL=false
+if [[ -z $DESTINATION ]]; then
+    GLOBAL=true
+    DESTINATION=$HOME
+fi
 
 has_target() { [[ ",$TARGETS," == *",$1,"* ]]; }
 
@@ -63,10 +74,74 @@ install_file() {
     cp "$source" "$target"
 }
 
+link_file() {
+    local source=$1 link=$2
+    [[ -L $link && $(readlink "$link") == "$source" ]] && return
+    if [[ -e $link || -L $link ]]; then
+        if ! ask "Replace existing ${link#"$DESTINATION"/} with a link to $source? (y/[n])" n; then
+            echo "Kept ${link#"$DESTINATION"/}"
+            return
+        fi
+        rm -f "$link"
+    fi
+    mkdir -p "$(dirname "$link")"
+    ln -s "$source" "$link"
+}
+
+install_config() {
+    node "$SCRIPT_DIR/lib/install-config.cjs" "$1" "$2" "$HOOKS_DIR" "${3:-}" ||
+        NOTES+=("Skipped ${2#"$DESTINATION"/}: fix its JSON and run setup again.")
+}
+
 mkdir -p "$DESTINATION/.agents/skills"
 cp -r "$SCRIPT_DIR/agents/." "$DESTINATION/.agents/"
-install_file "$SCRIPT_DIR/AGENTS.md" "$DESTINATION/AGENTS.md"
 NOTES=()
+
+install_global() {
+    local agents_md=$DESTINATION/.agents/AGENTS.md skills=$DESTINATION/.agents/skills
+    local codex_home=${CODEX_HOME:-$DESTINATION/.codex}
+    local grok_home=${GROK_HOME:-$DESTINATION/.grok}
+    local copilot_home=${COPILOT_HOME:-$DESTINATION/.copilot}
+    HOOKS_DIR=$DESTINATION/.agents/hooks
+    install_file "$SCRIPT_DIR/AGENTS.md" "$agents_md"
+
+    if has_target claude; then
+        link_file "$agents_md" "$DESTINATION/.claude/CLAUDE.md"
+        install_config "$SCRIPT_DIR/targets/claude/settings.json" "$DESTINATION/.claude/settings.json"
+        [[ -e $DESTINATION/.claude/skills ]] || ln -s "$skills" "$DESTINATION/.claude/skills"
+    fi
+    if has_target codex; then
+        link_file "$agents_md" "$codex_home/AGENTS.md"
+        install_config "$SCRIPT_DIR/targets/codex/hooks.json" "$codex_home/hooks.json"
+        NOTES+=("Codex: review the new hooks with /hooks before they run.")
+    fi
+    if has_target antigravity; then
+        link_file "$agents_md" "$DESTINATION/.gemini/AGENTS.md"
+        install_config "$SCRIPT_DIR/targets/antigravity/hooks.json" "$DESTINATION/.gemini/config/hooks.json"
+        mkdir -p "$DESTINATION/.gemini/antigravity-cli"
+        [[ -e $DESTINATION/.gemini/antigravity-cli/skills ]] ||
+            ln -s "$skills" "$DESTINATION/.gemini/antigravity-cli/skills"
+    fi
+    # NOTE: Grok Build reads Claude Code's hook format natively, but only
+    # Cursor's format from a project's .cursor/hooks.json.
+    if has_target grok-build; then
+        link_file "$agents_md" "$grok_home/AGENTS.md"
+        install_config "$SCRIPT_DIR/targets/claude/settings.json" "$grok_home/hooks/agent-setup.json" hooks
+        NOTES+=("grok-build: run 'grok inspect' to check the hooks are listed once.")
+    fi
+    if has_target copilot; then
+        link_file "$agents_md" "$copilot_home/copilot-instructions.md"
+        install_config "$SCRIPT_DIR/targets/copilot/hooks.json" "$copilot_home/hooks/agent-setup.json"
+    fi
+}
+
+if $GLOBAL; then
+    install_global
+    for note in "${NOTES[@]}"; do echo "- $note"; done
+    exit 0
+fi
+
+install_file "$SCRIPT_DIR/AGENTS.md" "$DESTINATION/AGENTS.md"
 
 if has_target claude; then
     install_file "$SCRIPT_DIR/CLAUDE.md" "$DESTINATION/CLAUDE.md"

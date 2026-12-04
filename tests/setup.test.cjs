@@ -171,3 +171,104 @@ test("installed notifier fires for each harness's stop and prompt events", () =>
   const titles = entries.filter((entry) => entry.title).map((entry) => entry.title.split(" - ")[0]);
   assert.deepEqual(titles, ["Copilot", "Antigravity"]);
 });
+
+function setupGlobal(home, ...args) {
+  const result = spawnSync("bash", [path.join(REPO, "setup.sh"), ...args], {
+    cwd: tempDir(),
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+    env: { ...process.env, HOME: home, CODEX_HOME: "", GROK_HOME: "", COPILOT_HOME: "" },
+  });
+  assert.equal(result.status, 0, result.stderr);
+  return result.stdout;
+}
+
+function readJson(file) {
+  return JSON.parse(fs.readFileSync(file, "utf8"));
+}
+
+test("installs into the home directory when no destination is given", () => {
+  const home = tempDir();
+  setupGlobal(home);
+  const agentsMd = path.join(home, ".agents/AGENTS.md");
+  assert.ok(fs.existsSync(agentsMd));
+  for (const link of [".claude/CLAUDE.md", ".codex/AGENTS.md", ".gemini/AGENTS.md", ".grok/AGENTS.md", ".copilot/copilot-instructions.md"]) {
+    assert.equal(fs.readlinkSync(path.join(home, link)), agentsMd, link);
+  }
+  assert.equal(fs.readlinkSync(path.join(home, ".claude/skills")), path.join(home, ".agents/skills"));
+  assert.ok(!exists(home, "AGENTS.md"));
+  assert.ok(!exists(home, ".gitignore"));
+
+  const hooksDir = path.join(home, ".agents/hooks");
+  const configs = [".claude/settings.json", ".codex/hooks.json", ".gemini/config/hooks.json", ".grok/hooks/agent-setup.json", ".copilot/hooks/agent-setup.json"];
+  for (const config of configs) {
+    const text = fs.readFileSync(path.join(home, config), "utf8");
+    assert.doesNotMatch(text, /git rev-parse|CLAUDE_PROJECT_DIR/, config);
+    const scripts = [...text.matchAll(/"(?:node|bash) \\"([^"\\]+)\\"/g)].map((m) => m[1]);
+    assert.ok(scripts.length > 0, config);
+    for (const script of scripts) {
+      assert.ok(script.startsWith(`${hooksDir}/`), `${config}: ${script}`);
+      assert.ok(fs.existsSync(script), `${config}: ${script}`);
+    }
+  }
+  assert.deepEqual(Object.keys(readJson(path.join(home, ".grok/hooks/agent-setup.json"))), ["hooks"]);
+});
+
+test("merges into existing global settings and keeps the user's own", () => {
+  const home = tempDir();
+  fs.mkdirSync(path.join(home, ".claude"));
+  fs.writeFileSync(path.join(home, ".claude/CLAUDE.md"), "mine\n");
+  fs.writeFileSync(
+    path.join(home, ".claude/settings.json"),
+    JSON.stringify({ model: "opus", permissions: { deny: ["Bash(curl *)"] } }),
+  );
+  setupGlobal(home, "--target", "claude");
+  setupGlobal(home, "--target", "claude");
+
+  const settings = readJson(path.join(home, ".claude/settings.json"));
+  assert.equal(settings.model, "opus");
+  assert.equal(settings.permissions.deny[0], "Bash(curl *)");
+  assert.ok(settings.permissions.deny.includes("Bash(rm -rf *)"));
+  assert.equal(settings.hooks.Stop.length, 1);
+  assert.equal(fs.readFileSync(path.join(home, ".claude/CLAUDE.md"), "utf8"), "mine\n");
+});
+
+test("reports a global config it cannot parse and leaves it alone", () => {
+  const home = tempDir();
+  fs.mkdirSync(path.join(home, ".codex"));
+  fs.writeFileSync(path.join(home, ".codex/hooks.json"), "{ broken");
+  const out = setupGlobal(home, "--target", "codex");
+  assert.match(out, /Skipped .codex\/hooks.json/);
+  assert.equal(fs.readFileSync(path.join(home, ".codex/hooks.json"), "utf8"), "{ broken");
+});
+
+test("global hooks serve projects without their own hooks and defer to the rest", () => {
+  const home = tempDir();
+  setupGlobal(home, "--target", "claude");
+  const env = { HOME: home, TMPDIR: tempDir() };
+  const guard = path.join(home, ".agents/hooks/guard.cjs");
+  const payload = (cwd) => ({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: "rm -rf /" }, cwd });
+
+  const plain = tempDir();
+  assert.match(run(plain, "node", [guard, "claude"], payload(plain), env).stdout, /deny/);
+
+  const own = tempDir();
+  setup(own, "--target", "claude");
+  assert.equal(run(own, "node", [guard, "claude"], payload(own), env).stdout, "");
+  const projectGuard = path.join(own, ".agents/hooks/guard.cjs");
+  assert.match(run(own, "node", [projectGuard, "claude"], payload(own), env).stdout, /deny/);
+});
+
+test("global test hook runs the tests of the project it is in", () => {
+  const home = tempDir();
+  setupGlobal(home, "--target", "codex");
+  const project = tempDir();
+  git(project, "init", "-q");
+  fs.mkdirSync(path.join(project, ".agents"));
+  fs.writeFileSync(path.join(project, ".agents/test-command"), "echo boom; false\n");
+  fs.writeFileSync(path.join(project, "app.js"), "1\n");
+  const hook = path.join(home, ".agents/hooks/run-tests.sh");
+  const result = run(project, "bash", [hook, "codex"], { hook_event_name: "Stop", session_id: "g", cwd: project }, { HOME: home, TMPDIR: tempDir() });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(JSON.parse(result.stdout).reason, /boom/);
+});
