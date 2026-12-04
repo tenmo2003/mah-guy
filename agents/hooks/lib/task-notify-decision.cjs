@@ -17,9 +17,9 @@ const SUBAGENT_MESSAGES = {
   "task-implementer": "Implementation finished - your verdict is needed",
   "task-verifier": "Verification finished - findings are ready",
 };
-const FINISHED_MESSAGE = "Claude finished - your turn";
-const QUESTION_MESSAGE = "Claude has a question waiting for your answer";
-const ATTENTION_MESSAGE = "Claude needs your attention";
+const FINISHED_MESSAGE = "Agent finished - your turn";
+const QUESTION_MESSAGE = "Agent has a question waiting for your answer";
+const ATTENTION_MESSAGE = "Agent needs your attention";
 
 /** Threshold in seconds from the env var; 0 means always, bad values fall back to the default. */
 function getMinTurnSeconds(env = process.env) {
@@ -32,24 +32,27 @@ function getMinTurnSeconds(env = process.env) {
     : DEFAULT_MIN_TURN_SECONDS;
 }
 
-/** Payloads without hook_event_name but with agent_type are treated as SubagentStop (original wiring). */
-function resolveEvent(data) {
-  return data.hook_event_name || (data.agent_type ? "SubagentStop" : "");
+/** Payloads without an event but with an agent type are treated as SubagentStop (original wiring). */
+function resolveEvent(call) {
+  return call.event || (call.agentType ? "SubagentStop" : "");
 }
 
 /** Message the event wants to show, ignoring dedupe. null means this event never notifies. */
-function messageForEvent(event, data, state, now, minTurnSeconds) {
+function messageForEvent(event, call, state, now, options) {
+  const { minTurnSeconds, hasPromptEvent } = options;
   switch (event) {
     case "SubagentStop":
       return (
-        SUBAGENT_MESSAGES[data.agent_type] || data.message || FINISHED_MESSAGE
+        SUBAGENT_MESSAGES[call.agentType] || call.message || FINISHED_MESSAGE
       );
     case "PreToolUse":
-      return data.tool_name === "AskUserQuestion" ? QUESTION_MESSAGE : null;
+      return call.toolKind === "Question" ? QUESTION_MESSAGE : null;
     case "Notification":
-      return data.message || ATTENTION_MESSAGE;
+      return call.message || ATTENTION_MESSAGE;
     case "Stop": {
-      if (data.stop_hook_active) return null;
+      if (call.stopActive) return null;
+      // Without a prompt event the turn length is unknown, so every stop notifies.
+      if (!hasPromptEvent) return FINISHED_MESSAGE;
       if (typeof state.turnStart !== "number") return null;
       return now - state.turnStart >= minTurnSeconds * 1000
         ? FINISHED_MESSAGE
@@ -61,17 +64,19 @@ function messageForEvent(event, data, state, now, minTurnSeconds) {
 }
 
 /**
- * @param {object} data   hook payload from stdin
+ * @param {object} call   normalized hook payload (see hook-io.cjs normalize())
  * @param {object} state  per-session state: { turnStart?, lastNotifiedAt? } (epoch ms)
- * @param {{ now?: number, minTurnSeconds?: number }} [options]
+ * @param {{ now?: number, minTurnSeconds?: number, hasPromptEvent?: boolean }} [options]
+ *   hasPromptEvent: false for harnesses that never report a prompt submission
  * @returns {{ message: string|null, clear?: boolean, state: object }} message to show (null = stay silent),
  *   whether to remove the notification on screen, and the state to persist
  */
-function decideNotification(data, state, options = {}) {
+function decideNotification(call, state, options = {}) {
   const now = options.now ?? Date.now();
   const minTurnSeconds = options.minTurnSeconds ?? DEFAULT_MIN_TURN_SECONDS;
+  const hasPromptEvent = options.hasPromptEvent ?? true;
   const current = state && typeof state === "object" ? state : {};
-  const event = resolveEvent(data || {});
+  const event = resolveEvent(call || {});
 
   if (event === "UserPromptSubmit") {
     return {
@@ -81,13 +86,10 @@ function decideNotification(data, state, options = {}) {
     };
   }
 
-  const message = messageForEvent(
-    event,
-    data || {},
-    current,
-    now,
+  const message = messageForEvent(event, call || {}, current, now, {
     minTurnSeconds,
-  );
+    hasPromptEvent,
+  });
   if (!message) return { message: null, state: current };
 
   // Subagent completions are exempt from dedupe: they neither get suppressed nor suppress others.

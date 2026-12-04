@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 /**
- * Desktop notification whenever Claude needs the user.
+ * Desktop notification whenever the agent needs the user.
+ * Usage: task-notify.cjs <harness> [event]
  *
- * Wired in settings.json to:
+ * Wired (Claude Code names; other harnesses use their equivalents) to:
  *   - SubagentStop (task-implementer / task-verifier): subagent finished
  *   - PreToolUse (AskUserQuestion): a question is waiting
  *   - Notification: permission / idle prompt
@@ -13,12 +14,13 @@
  * Windows + WSL: toast via PowerShell. macOS: osascript. Linux: notify-send.
  * Each session keeps at most one notification: a new one replaces the previous (Windows toast tag,
  * notify-send -r), and the next prompt removes it. macOS cannot replace or remove, so it only shows.
- * Falls back to a terminal bell. Never blocks Claude: always exits 0, prints nothing.
+ * Falls back to a terminal bell. Never blocks the agent: always exits 0, prints nothing.
  */
 const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const { decideNotification, getMinTurnSeconds, loadState, saveState } = require('./lib/task-notify-decision.cjs');
+const { normalize, readPayload, parseHarness } = require('./lib/hook-io.cjs');
 
 // Toasts only show for a registered app id; borrow PowerShell's.
 const TOAST_APP_ID = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe';
@@ -26,13 +28,15 @@ const TOAST_APP_ID = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\
 const WSL_POWERSHELL = '/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe';
 const TOAST_GROUP = 'claude-code';
 
-function readInput() {
-  try {
-    return JSON.parse(fs.readFileSync(0, 'utf8'));
-  } catch {
-    return {};
-  }
-}
+const HARNESS_LABELS = {
+  claude: 'Claude Code',
+  codex: 'Codex',
+  antigravity: 'Antigravity',
+  'grok-build': 'Grok Build',
+  copilot: 'Copilot',
+};
+// Antigravity reports no prompt submission, so turn length cannot be measured.
+const HARNESSES_WITHOUT_PROMPT_EVENT = ['antigravity'];
 
 function isWsl() {
   if (process.platform !== 'linux') return false;
@@ -96,8 +100,8 @@ function macNotification(title, message) {
   return run('osascript', ['-e', script]) ? { via: 'mac' } : null;
 }
 
-function linuxNotification(title, message, replaceId) {
-  const base = ['--app-name=Claude Code', title, message];
+function linuxNotification(title, message, replaceId, appName) {
+  const base = [`--app-name=${appName}`, title, message];
   const replace = Number.isInteger(replaceId) ? ['-r', String(replaceId)] : [];
   const result = spawnSync('notify-send', ['-p', ...replace, ...base], {
     encoding: 'utf8',
@@ -136,7 +140,7 @@ function recordDryRun(entry) {
 }
 
 /** Shows (or replaces) the session's notification; returns what is now on screen, or null on failure. */
-function notify(title, message, sessionId, previous) {
+function notify(appName, title, message, sessionId, previous) {
   if (process.env.CK_NOTIFY_DRY_RUN) {
     recordDryRun({ title, message });
     return { via: 'dry-run' };
@@ -144,8 +148,8 @@ function notify(title, message, sessionId, previous) {
   const replaceId = previous && previous.via === 'linux' ? previous.id : undefined;
   if (process.platform === 'win32') return windowsToast(title, message, sessionId);
   if (process.platform === 'darwin') return macNotification(title, message);
-  if (isWsl()) return windowsToast(title, message, sessionId) || linuxNotification(title, message, replaceId);
-  return linuxNotification(title, message, replaceId);
+  if (isWsl()) return windowsToast(title, message, sessionId) || linuxNotification(title, message, replaceId, appName);
+  return linuxNotification(title, message, replaceId, appName);
 }
 
 function clearNotification(shown, sessionId) {
@@ -155,26 +159,32 @@ function clearNotification(shown, sessionId) {
 }
 
 function main() {
-  const data = readInput();
-  const state = loadState(data.session_id);
-  const decision = decideNotification(data, state, { minTurnSeconds: getMinTurnSeconds() });
+  const [harnessArg, event] = process.argv.slice(2);
+  const harness = parseHarness(harnessArg);
+  const appName = HARNESS_LABELS[harness];
+  const data = normalize(readPayload(), event ? { event } : {});
+  const state = loadState(data.sessionId);
+  const decision = decideNotification(data, state, {
+    minTurnSeconds: getMinTurnSeconds(),
+    hasPromptEvent: !HARNESSES_WITHOUT_PROMPT_EVENT.includes(harness),
+  });
   let next = decision.state;
 
   // Only clear when something is on screen: spawning PowerShell on every prompt would add latency.
   if (decision.clear && next.shown) {
-    clearNotification(next.shown, data.session_id);
+    clearNotification(next.shown, data.sessionId);
     const { shown, ...rest } = next;
     next = rest;
   }
 
   if (decision.message) {
     const project = path.basename(data.cwd || process.cwd());
-    const shown = notify(`Claude Code - ${project}`, decision.message, data.session_id, next.shown);
+    const shown = notify(appName, `${appName} - ${project}`, decision.message, data.sessionId, next.shown);
     if (shown) next = { ...next, shown };
     else terminalBell();
   }
 
-  if (next !== state) saveState(data.session_id, next);
+  if (next !== state) saveState(data.sessionId, next);
 }
 
 try {
