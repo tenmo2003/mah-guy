@@ -18,8 +18,9 @@ destination it installs globally, into your home directory, for every project.
                   grok-build   Grok Build/Cursor (.cursor/hooks.json)
                   copilot      Copilot CLI       (.github/hooks/)
 
-AGENTS.md and .agents/skills/ are always installed; opencode and most other
-harnesses read them without further setup.
+AGENTS.md, .agents/skills/ and .agents/agents/ are always installed; opencode
+and most other harnesses read them without further setup. Each harness links
+the subagents into its own agents folder (Cursor also reads .grok/agents/).
 
 Globally, AGENTS.md goes to ~/.agents/ and each harness links its own
 instructions file to it. Global hooks step aside in projects that have their
@@ -88,6 +89,13 @@ link_file() {
     ln -s "$source" "$link"
 }
 
+link_agents() {
+    local source_dir=$1 target_dir=$2 agent
+    for agent in "$SCRIPT_DIR"/agents/agents/*.md; do
+        link_file "$source_dir/${agent##*/}" "$target_dir/${agent##*/}"
+    done
+}
+
 install_config() {
     node "$SCRIPT_DIR/lib/install-config.cjs" "$1" "$2" "$HOOKS_DIR" "${3:-}" ||
         NOTES+=("Skipped ${2#"$DESTINATION"/}: fix its JSON and run setup again.")
@@ -109,6 +117,7 @@ install_global() {
         link_file "$agents_md" "$DESTINATION/.claude/CLAUDE.md"
         install_config "$SCRIPT_DIR/targets/claude/settings.json" "$DESTINATION/.claude/settings.json"
         [[ -e $DESTINATION/.claude/skills ]] || ln -s "$skills" "$DESTINATION/.claude/skills"
+        link_agents "$DESTINATION/.agents/agents" "$DESTINATION/.claude/agents"
     fi
     if has_target codex; then
         link_file "$agents_md" "$codex_home/AGENTS.md"
@@ -127,11 +136,13 @@ install_global() {
     if has_target grok-build; then
         link_file "$agents_md" "$grok_home/AGENTS.md"
         install_config "$SCRIPT_DIR/targets/claude/settings.json" "$grok_home/hooks/agent-setup.json" hooks
+        link_agents "$DESTINATION/.agents/agents" "$grok_home/agents"
         NOTES+=("grok-build: run 'grok inspect' to check the hooks are listed once.")
     fi
     if has_target copilot; then
         link_file "$agents_md" "$copilot_home/copilot-instructions.md"
         install_config "$SCRIPT_DIR/targets/copilot/hooks.json" "$copilot_home/hooks/agent-setup.json"
+        link_agents "$DESTINATION/.agents/agents" "$copilot_home/agents"
     fi
 }
 
@@ -148,6 +159,7 @@ if has_target claude; then
     mkdir -p "$DESTINATION/.claude"
     cp "$SCRIPT_DIR/targets/claude/settings.json" "$DESTINATION/.claude/settings.json"
     [[ -e $DESTINATION/.claude/skills ]] || ln -s ../.agents/skills "$DESTINATION/.claude/skills"
+    link_agents ../../.agents/agents "$DESTINATION/.claude/agents"
     if [[ -d $DESTINATION/.claude/hooks ]]; then
         NOTES+=("Claude Code: hooks now live in .agents/hooks; .claude/hooks is no longer used.")
     fi
@@ -161,6 +173,9 @@ fi
 if has_target antigravity; then
     install_file "$SCRIPT_DIR/targets/antigravity/hooks.json" "$DESTINATION/.agents/hooks.json"
 fi
+
+has_target grok-build && link_agents ../../.agents/agents "$DESTINATION/.grok/agents"
+has_target copilot && link_agents ../../.agents/agents "$DESTINATION/.github/agents"
 
 # NOTE: Grok Build and Copilot CLI also run hooks from .claude/settings.json,
 # so installing their own files next to Claude's would run every hook twice.

@@ -71,6 +71,24 @@ test("installs Grok Build and Copilot hooks when Claude Code is not a target", (
   assert.ok(exists(dest, "AGENTS.md"));
 });
 
+test("links subagents into each harness's agents folder", () => {
+  const dest = tempDir();
+  setup(dest);
+  for (const dir of [".claude/agents", ".grok/agents", ".github/agents"]) {
+    const link = path.join(dest, dir, "comment-sicko.md");
+    assert.equal(fs.readlinkSync(link), "../../.agents/agents/comment-sicko.md", dir);
+    assert.match(fs.readFileSync(link, "utf8"), /^---\nname: comment-sicko\n/, dir);
+  }
+  setup(dest);
+});
+
+test("leaves out the agents folders of harnesses that are not targets", () => {
+  const dest = tempDir();
+  setup(dest, "--target", "codex");
+  assert.ok(exists(dest, ".agents/agents/comment-sicko.md"));
+  for (const dir of [".claude", ".grok", ".github"]) assert.ok(!exists(dest, dir), dir);
+});
+
 test("keeps a different existing AGENTS.md when not interactive", () => {
   const dest = tempDir();
   fs.writeFileSync(path.join(dest, "AGENTS.md"), "mine\n");
@@ -212,6 +230,10 @@ test("installs into the home directory when no destination is given", () => {
     }
   }
   assert.deepEqual(Object.keys(readJson(path.join(home, ".grok/hooks/agent-setup.json"))), ["hooks"]);
+  const agent = path.join(home, ".agents/agents/comment-sicko.md");
+  for (const dir of [".claude/agents", ".grok/agents", ".copilot/agents"]) {
+    assert.equal(fs.readlinkSync(path.join(home, dir, "comment-sicko.md")), agent, dir);
+  }
 });
 
 test("merges into existing global settings and keeps the user's own", () => {
