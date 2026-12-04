@@ -1,0 +1,40 @@
+{
+  "agent-setup": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command|read_file|write_file|edit_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$(git rev-parse --show-toplevel)/.agents/hooks/guard.cjs\" antigravity",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "write_file|edit_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$(git rev-parse --show-toplevel)/.agents/hooks/format-file.sh\" antigravity",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "bash \"$(git rev-parse --show-toplevel)/.agents/hooks/run-tests.sh\" antigravity",
+        "timeout": 300
+      },
+      {
+        "type": "command",
+        "command": "node \"$(git rev-parse --show-toplevel)/.agents/hooks/task-notify.cjs\" antigravity",
+        "timeout": 15
+      }
+    ]
+  }
+}

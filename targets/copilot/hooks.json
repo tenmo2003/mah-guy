@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "hooks": {
+    "preToolUse": [
+      {
+        "type": "command",
+        "bash": "node \"$(git rev-parse --show-toplevel)/.agents/hooks/guard.cjs\" copilot PreToolUse",
+        "timeoutSec": 15,
+        "matcher": "bash|view|edit|create"
+      }
+    ],
+    "postToolUse": [
+      {
+        "type": "command",
+        "bash": "bash \"$(git rev-parse --show-toplevel)/.agents/hooks/format-file.sh\" copilot PostToolUse",
+        "timeoutSec": 30,
+        "matcher": "edit|create"
+      }
+    ],
+    "userPromptSubmitted": [
+      {
+        "type": "command",
+        "bash": "node \"$(git rev-parse --show-toplevel)/.agents/hooks/task-notify.cjs\" copilot UserPromptSubmit",
+        "timeoutSec": 15
+      }
+    ],
+    "notification": [
+      {
+        "type": "command",
+        "bash": "node \"$(git rev-parse --show-toplevel)/.agents/hooks/task-notify.cjs\" copilot Notification",
+        "timeoutSec": 15
+      }
+    ],
+    "agentStop": [
+      {
+        "type": "command",
+        "bash": "bash \"$(git rev-parse --show-toplevel)/.agents/hooks/run-tests.sh\" copilot Stop",
+        "timeoutSec": 300
+      },
+      {
+        "type": "command",
+        "bash": "node \"$(git rev-parse --show-toplevel)/.agents/hooks/task-notify.cjs\" copilot Stop",
+        "timeoutSec": 15
+      }
+    ]
+  }
+}

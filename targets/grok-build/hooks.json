@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "hooks": {
+    "preToolUse": [
+      {
+        "command": "node \".agents/hooks/guard.cjs\" grok-build",
+        "timeout": 15,
+        "matcher": "Shell|Read|Write"
+      }
+    ],
+    "afterFileEdit": [
+      {
+        "command": "bash \".agents/hooks/format-file.sh\" grok-build",
+        "timeout": 30
+      }
+    ],
+    "beforeSubmitPrompt": [
+      {
+        "command": "node \".agents/hooks/task-notify.cjs\" grok-build",
+        "timeout": 15
+      }
+    ],
+    "stop": [
+      {
+        "command": "bash \".agents/hooks/run-tests.sh\" grok-build",
+        "timeout": 300,
+        "loop_limit": 1
+      },
+      {
+        "command": "node \".agents/hooks/task-notify.cjs\" grok-build",
+        "timeout": 15
+      }
+    ]
+  }
+}
