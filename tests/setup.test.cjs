@@ -232,7 +232,7 @@ test("installs into the home directory when no destination is given", () => {
   }
   assert.deepEqual(Object.keys(readJson(path.join(home, ".grok/hooks/agent-setup.json"))), ["hooks"]);
   const agent = path.join(home, ".agents/agents/comment-sicko.md");
-  for (const dir of [".claude/agents", ".grok/agents", ".copilot/agents"]) {
+  for (const dir of [".claude/agents", ".grok/agents", ".copilot/agents", ".gemini/config/agents"]) {
     assert.equal(fs.readlinkSync(path.join(home, dir, "comment-sicko.md")), agent, dir);
   }
   assert.ok(exists(home, ".codex/agents/comment-sicko.toml"));

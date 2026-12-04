@@ -20,8 +20,8 @@ destination it installs globally, into your home directory, for every project.
 
 AGENTS.md, .agents/skills/ and .agents/agents/ are always installed; opencode
 and most other harnesses read them without further setup. Each harness links
-the subagents into its own agents folder (Cursor also reads .grok/agents/);
-Codex gets them converted to TOML.
+the subagents into its own agents folder (Cursor also reads .grok/agents/,
+Antigravity reads .agents/agents/ in a project); Codex gets them as TOML.
 
 Globally, AGENTS.md goes to ~/.agents/ and each harness links its own
 instructions file to it. Global hooks step aside in projects that have their
@@ -142,6 +142,7 @@ install_global() {
     if has_target antigravity; then
         link_file "$agents_md" "$DESTINATION/.gemini/AGENTS.md"
         install_config "$SCRIPT_DIR/targets/antigravity/hooks.json" "$DESTINATION/.gemini/config/hooks.json"
+        link_agents "$DESTINATION/.agents/agents" "$DESTINATION/.gemini/config/agents"
         mkdir -p "$DESTINATION/.gemini/antigravity-cli"
         [[ -e $DESTINATION/.gemini/antigravity-cli/skills ]] ||
             ln -s "$skills" "$DESTINATION/.gemini/antigravity-cli/skills"
