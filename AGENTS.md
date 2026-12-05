@@ -26,6 +26,14 @@ You should always write and run (regression) unit tests for new implementations
 
 You should always format a file after having done with it to make sure a user edit never cause a whole file to shift
 
+### Review before commit
+
+Before committing a non-trivial change (skip for typos and config tweaks), in this order:
+
+1. Run the `comment-sicko` agent on the diff. It edits files, so it runs first.
+2. Run the `code-reviewer` agent on the resulting diff, passing only the diff and not your own conclusions.
+3. Fix the real findings, then re-run the tests and the formatter.
+
 ## Git
 
 ### Branching
