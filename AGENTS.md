@@ -38,7 +38,11 @@ Before committing a non-trivial change (skip for typos and config tweaks), in th
 
 ### Branching
 
-When you start to work on something, you should check out to another branch
+For a non-trivial change, create a git worktree on a new branch and work there; for a typo or config tweak, a new branch in place is enough.
+
+- Use the harness's own worktree feature if it has one, otherwise put the worktree in a sibling `../<repo>-worktrees/<branch>` directory.
+- Right after creating it, symlink `AGENTS.local.md` from the main checkout into it (if the file exists) and install the project's dependencies.
+- Remove the worktree once its branch is merged. Never force-remove one that has uncommitted changes without asking.
 
 ### Commit style
 
