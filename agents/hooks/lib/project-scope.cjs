@@ -1,10 +1,10 @@
 /**
  * Decides which project a hook run applies to.
  *
- * Hooks installed in a project (<project>/.agents/hooks) always serve that
- * project. Hooks installed globally (~/.agents/hooks) serve the project the
- * agent works in, unless that project has its own copy: then the global run
- * steps aside so each hook fires once.
+ * Hooks installed in a project (<project>/.agents/hooks) serve that project,
+ * or the other git worktree of it the agent works in. Hooks installed globally
+ * (~/.agents/hooks) serve the project the agent works in, unless that project
+ * has its own copy: then the global run steps aside so each hook fires once.
  *
  * CLI (used by the shell hooks):
  *   node project-scope.cjs <hooks-dir> [cwd]
@@ -23,13 +23,27 @@ function realpath(dir) {
   }
 }
 
-function gitTopLevel(cwd) {
-  const result = spawnSync("git", ["rev-parse", "--show-toplevel"], {
+function gitWorkTree(cwd) {
+  // NOTE: an inherited GIT_DIR makes git report cwd itself as the top level.
+  const { GIT_DIR, GIT_WORK_TREE, GIT_COMMON_DIR, ...env } = process.env;
+  const result = spawnSync("git", ["rev-parse", "--show-toplevel", "--git-common-dir"], {
     cwd,
+    env,
     encoding: "utf8",
     stdio: ["ignore", "pipe", "ignore"],
   });
-  return result.status === 0 ? result.stdout.trim() : "";
+  if (result.status !== 0) return null;
+  const [topLevel, commonDir] = result.stdout.trim().split("\n");
+  return { topLevel: realpath(topLevel), commonDir: realpath(path.resolve(cwd, commonDir)) };
+}
+
+function otherWorktreeRoot(installRoot, work) {
+  if (!work || work.topLevel === installRoot) return null;
+  const install = gitWorkTree(installRoot);
+  if (!install || install.topLevel === work.topLevel || install.commonDir !== work.commonDir) {
+    return null;
+  }
+  return path.join(work.topLevel, path.relative(install.topLevel, installRoot));
 }
 
 /**
@@ -40,10 +54,11 @@ function gitTopLevel(cwd) {
  */
 function projectRoot(hooksDir, cwd = process.cwd(), home = os.homedir()) {
   const installRoot = realpath(path.join(hooksDir, "..", ".."));
-  if (installRoot !== realpath(home)) return installRoot;
-
   const workDir = realpath(cwd || process.cwd());
-  const root = realpath(gitTopLevel(workDir) || workDir);
+  const work = gitWorkTree(workDir);
+  if (installRoot !== realpath(home)) return otherWorktreeRoot(installRoot, work) || installRoot;
+
+  const root = work ? work.topLevel : workDir;
   if (root !== installRoot && fs.existsSync(path.join(root, ".agents", "hooks"))) {
     return null;
   }
