@@ -97,6 +97,29 @@ link_agents() {
     done
 }
 
+link_skills() {
+    local source_dir=$1 target_dir=$2 skill name
+    [[ -L $target_dir ]] && return
+    if [[ ! -e $target_dir ]]; then
+        mkdir -p "$(dirname "$target_dir")"
+        ln -s "$source_dir" "$target_dir"
+        return
+    fi
+    if [[ ! -d $target_dir ]]; then
+        NOTES+=("Skipped ${target_dir#"$DESTINATION"/}: it is not a folder, so no skills are linked.")
+        return 0
+    fi
+    [[ $source_dir == /* ]] || source_dir=../$source_dir
+    for skill in "$DESTINATION"/.agents/skills/*/; do
+        name=$(basename "$skill")
+        if [[ -d $target_dir/$name && ! -L $target_dir/$name ]]; then
+            NOTES+=("Kept your own ${target_dir#"$DESTINATION"/}/$name; the shared $name skill is not linked.")
+            continue
+        fi
+        link_file "$source_dir/$name" "$target_dir/$name"
+    done
+}
+
 install_codex_agents() {
     local target_dir=$1 agent toml
     for agent in "$SCRIPT_DIR"/agents/agents/*.md; do
@@ -130,7 +153,7 @@ install_global() {
     if has_target claude; then
         link_file "$agents_md" "$DESTINATION/.claude/CLAUDE.md"
         install_config "$SCRIPT_DIR/targets/claude/settings.json" "$DESTINATION/.claude/settings.json"
-        [[ -e $DESTINATION/.claude/skills ]] || ln -s "$skills" "$DESTINATION/.claude/skills"
+        link_skills "$skills" "$DESTINATION/.claude/skills"
         link_agents "$DESTINATION/.agents/agents" "$DESTINATION/.claude/agents"
     fi
     if has_target codex; then
@@ -143,9 +166,7 @@ install_global() {
         link_file "$agents_md" "$DESTINATION/.gemini/AGENTS.md"
         install_config "$SCRIPT_DIR/targets/antigravity/hooks.json" "$DESTINATION/.gemini/config/hooks.json"
         link_agents "$DESTINATION/.agents/agents" "$DESTINATION/.gemini/config/agents"
-        mkdir -p "$DESTINATION/.gemini/antigravity-cli"
-        [[ -e $DESTINATION/.gemini/antigravity-cli/skills ]] ||
-            ln -s "$skills" "$DESTINATION/.gemini/antigravity-cli/skills"
+        link_skills "$skills" "$DESTINATION/.gemini/antigravity-cli/skills"
     fi
     # NOTE: Grok Build reads Claude Code's hook format natively, but only
     # Cursor's format from a project's .cursor/hooks.json.
@@ -174,7 +195,7 @@ if has_target claude; then
     install_file "$SCRIPT_DIR/CLAUDE.md" "$DESTINATION/CLAUDE.md"
     mkdir -p "$DESTINATION/.claude"
     cp "$SCRIPT_DIR/targets/claude/settings.json" "$DESTINATION/.claude/settings.json"
-    [[ -e $DESTINATION/.claude/skills ]] || ln -s ../.agents/skills "$DESTINATION/.claude/skills"
+    link_skills ../.agents/skills "$DESTINATION/.claude/skills"
     link_agents ../../.agents/agents "$DESTINATION/.claude/agents"
     if [[ -d $DESTINATION/.claude/hooks ]]; then
         NOTES+=("Claude Code: hooks now live in .agents/hooks; .claude/hooks is no longer used.")

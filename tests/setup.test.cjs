@@ -241,6 +241,48 @@ test("installs into the home directory when no destination is given", () => {
   assert.ok(exists(home, ".codex/agents/comment-sicko.toml"));
 });
 
+test("links each skill into a skills folder the user already has", () => {
+  const home = tempDir();
+  for (const dir of [".claude/skills/mine", ".claude/skills/why", ".gemini/antigravity-cli/skills"]) {
+    fs.mkdirSync(path.join(home, dir), { recursive: true });
+  }
+  fs.mkdirSync(path.join(home, ".agents/skills/from-elsewhere"), { recursive: true });
+  const out = setupGlobal(home);
+
+  const shared = path.join(home, ".agents/skills");
+  for (const dir of [".claude/skills", ".gemini/antigravity-cli/skills"]) {
+    assert.ok(!fs.lstatSync(path.join(home, dir)).isSymbolicLink(), dir);
+    for (const skill of ["mcp-builder", "from-elsewhere"]) {
+      assert.equal(fs.readlinkSync(path.join(home, dir, skill)), path.join(shared, skill), `${dir}/${skill}`);
+    }
+  }
+  assert.ok(exists(home, ".claude/skills/mine"));
+  assert.ok(!fs.lstatSync(path.join(home, ".claude/skills/why")).isSymbolicLink());
+  assert.match(out, /Kept your own \.claude\/skills\/why/);
+
+  setupGlobal(home);
+  assert.equal(fs.readlinkSync(path.join(home, ".claude/skills/mcp-builder")), path.join(shared, "mcp-builder"));
+});
+
+test("links each skill into a project's existing .claude/skills", () => {
+  const dest = tempDir();
+  fs.mkdirSync(path.join(dest, ".claude/skills/mine"), { recursive: true });
+  setup(dest);
+  assert.equal(fs.readlinkSync(path.join(dest, ".claude/skills/mcp-builder")), "../../.agents/skills/mcp-builder");
+  assert.ok(exists(dest, ".claude/skills/mcp-builder/SKILL.md"));
+  assert.ok(exists(dest, ".claude/skills/mine"));
+});
+
+test("carries on when the skills path is not a folder", () => {
+  const dest = tempDir();
+  fs.mkdirSync(path.join(dest, ".claude"));
+  fs.writeFileSync(path.join(dest, ".claude/skills"), "");
+  const out = setup(dest);
+  assert.match(out, /Skipped \.claude\/skills/);
+  assert.ok(exists(dest, ".claude/agents/comment-sicko.md"));
+  assert.ok(exists(dest, ".codex/hooks.json"));
+});
+
 test("merges into existing global settings and keeps the user's own", () => {
   const home = tempDir();
   fs.mkdirSync(path.join(home, ".claude"));
