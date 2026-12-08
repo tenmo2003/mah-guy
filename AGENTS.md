@@ -38,7 +38,9 @@ Before committing a non-trivial change (skip for typos and config tweaks), in th
 
 ### Branching
 
-For a non-trivial change, create a git worktree on a new branch and work there; for a typo or config tweak, a new branch in place is enough.
+For a non-trivial change, ask the user (with your question tool, if you have one) whether to work on a new branch in place or in a git worktree on a new branch. Offer the new branch first, as the default. For a typo or config tweak, use a new branch in place without asking.
+
+If the user picks a worktree:
 
 - Use the harness's own worktree feature if it has one, otherwise put the worktree in a sibling `../<repo>-worktrees/<branch>` directory.
 - Right after creating it, symlink `AGENTS.local.md` from the main checkout into it (if the file exists) and install the project's dependencies.
