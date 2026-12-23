@@ -133,8 +133,9 @@ function pathsOf(payload, input, rawToolName, cwd) {
           payload.file_path,
           response.filePath,
         ].filter((value) => typeof value === "string" && value !== "");
+  const isRooted = (file) => path.isAbsolute(file) || /^~(\/|$)/.test(file);
   const resolved = found.map((file) =>
-    path.isAbsolute(file) || !cwd ? file : path.resolve(cwd, file),
+    isRooted(file) || !cwd ? file : path.resolve(cwd, file),
   );
   return [...new Set(resolved)];
 }

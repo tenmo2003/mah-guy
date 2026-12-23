@@ -134,6 +134,13 @@ test("normalizes Copilot payloads using the event hint and string toolArgs", () 
   assert.equal(normalize({}, { event: "agentStop" }).event, "Stop");
 });
 
+test("does not join home-relative paths to cwd", () => {
+  const pathsRead = (file_path) =>
+    normalize({ tool_name: "Read", tool_input: { file_path }, cwd: "/r" }).filePaths;
+  assert.deepEqual(pathsRead("~/.aws/credentials"), ["~/.aws/credentials"]);
+  assert.deepEqual(pathsRead("~backup/a"), ["/r/~backup/a"]);
+});
+
 test("survives garbage input", () => {
   const call = normalize("not json");
   assert.equal(call.event, "");
