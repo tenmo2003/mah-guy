@@ -8,14 +8,41 @@
  */
 const os = require("os");
 const path = require("path");
+const { programCalls, gitSubcommand } = require("./shell-commands.cjs");
+
+/** GNU tools accept any unambiguous prefix of a long option. */
+function abbreviates(word, option) {
+  return word.length > 2 && option.startsWith(word);
+}
+
+function isRecursiveForceDelete([program, ...args]) {
+  if (program !== "rm") return false;
+  const end = args.indexOf("--");
+  const options = end === -1 ? args : args.slice(0, end);
+  const has = (short, long) =>
+    options.some((word) => short.test(word) || abbreviates(word, long));
+  return has(/^-[a-zA-Z]*[rR]/, "--recursive") && has(/^-[a-zA-Z]*f/, "--force");
+}
+
+function isForcePush([program, ...args]) {
+  if (program !== "git") return false;
+  const { subcommand, options } = gitSubcommand(args);
+  if (subcommand !== "push") return false;
+  const isForceOption = /^(--force|-[a-np-zA-Z0-9]*f)/; // in -ofoo, foo is the value of -o
+  const isForceRefspec = /^\+./;
+  const isValue = (index) => /^(-o|--push-option)$/.test(options[index - 1]);
+  return options.some(
+    (word, index) => isForceOption.test(word) || (isForceRefspec.test(word) && !isValue(index)),
+  );
+}
 
 const SHELL_RULES = [
   {
-    pattern: /^rm\s+(-\S*\s+)*-(rf|fr)\b/,
+    matches: isRecursiveForceDelete,
     reason: "Recursive force delete (rm -rf) is not allowed.",
   },
   {
-    pattern: /^git\s+push\b.*\s(--force\S*|-f)(\s|$)/,
+    matches: isForcePush,
     reason: "Force push is not allowed.",
   },
 ];
@@ -23,17 +50,25 @@ const SHELL_RULES = [
 const SECRET_FILE = /^\.env(\..+)?$/;
 const PRIVATE_HOME_DIRS = [".ssh", ".aws"];
 
-/** Splits a shell line into simple commands on ;, &&, || and |. */
-function shellSegments(command) {
-  return command
-    .split(/;|&&|\|\||\|/)
-    .map((segment) => segment.trim())
-    .filter(Boolean);
+const POWERSHELL_TEXT =
+  /@(['"])[\s\S]*?\n\1@|'[^']*'|"(?:`[\s\S]|[^"`])*"|(?<![^\s;])#[^\n]*|<#[\s\S]*?#>/g;
+
+/** Rewrites PowerShell comments, paths and backtick escapes for the shell parser. */
+function fromPowerShell(command) {
+  const code = command.replace(POWERSHELL_TEXT, (text) => (text.startsWith("<#") ? " " : text));
+  return code.replaceAll("\\", "/").replace(/`[\s\S]/g, " ");
 }
 
-function shellViolation(command) {
-  for (const segment of shellSegments(command)) {
-    const rule = SHELL_RULES.find(({ pattern }) => pattern.test(segment));
+function shellViolation(script) {
+  let calls;
+  try {
+    calls = programCalls(script);
+  } catch (error) {
+    if (error instanceof RangeError) return "Shell command is too complex to check.";
+    throw error;
+  }
+  for (const call of calls) {
+    const rule = SHELL_RULES.find(({ matches }) => matches(call));
     if (rule) return rule.reason;
   }
   return null;
@@ -41,7 +76,8 @@ function shellViolation(command) {
 
 function isInside(file, dir) {
   const relative = path.relative(dir, file);
-  return relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative);
+  const outside = relative === ".." || relative.startsWith(`..${path.sep}`);
+  return relative !== "" && !outside && !path.isAbsolute(relative);
 }
 
 function fileViolation(file, home) {
@@ -56,13 +92,17 @@ function fileViolation(file, home) {
 }
 
 /**
- * @param {{ toolKind: string, command: string, filePaths: string[] }} call
+ * @param {{ toolKind: string, toolName?: string, command: string, filePaths: string[] }} call
  * @param {{ home?: string }} [options]
  * @returns {string|null} reason the call is denied, or null to allow it
  */
 function evaluate(call, options = {}) {
   const home = options.home ?? os.homedir();
-  if (call.toolKind === "Shell") return shellViolation(call.command || "");
+  if (call.toolKind === "Shell") {
+    const command = call.command || "";
+    const isPowerShell = call.toolName === "powershell";
+    return shellViolation(isPowerShell ? fromPowerShell(command) : command);
+  }
   if (call.toolKind === "Read" || call.toolKind === "Edit") {
     for (const file of call.filePaths || []) {
       const reason = fileViolation(file, home);
@@ -72,4 +112,4 @@ function evaluate(call, options = {}) {
   return null;
 }
 
-module.exports = { evaluate, shellSegments };
+module.exports = { evaluate };
