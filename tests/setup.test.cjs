@@ -74,7 +74,7 @@ test("installs Grok Build and Copilot hooks when Claude Code is not a target", (
 test("links subagents into each harness's agents folder", () => {
   const dest = tempDir();
   setup(dest);
-  for (const name of ["comment-sicko", "code-reviewer"]) {
+  for (const name of ["comment-sicko", "code-reviewer", "code-verifier"]) {
     for (const dir of [".claude/agents", ".grok/agents", ".github/agents"]) {
       const link = path.join(dest, dir, `${name}.md`);
       assert.equal(fs.readlinkSync(link), `../../.agents/agents/${name}.md`, dir);
@@ -90,6 +90,7 @@ test("leaves out the agents folders of harnesses that are not targets", () => {
   assert.ok(exists(dest, ".agents/agents/comment-sicko.md"));
   assert.match(fs.readFileSync(path.join(dest, ".codex/agents/comment-sicko.toml"), "utf8"), /^name = "comment-sicko"\n/);
   assert.match(fs.readFileSync(path.join(dest, ".codex/agents/code-reviewer.toml"), "utf8"), /^name = "code-reviewer"\n/);
+  assert.match(fs.readFileSync(path.join(dest, ".codex/agents/code-verifier.toml"), "utf8"), /^name = "code-verifier"\n/);
   for (const dir of [".claude", ".grok", ".github"]) assert.ok(!exists(dest, dir), dir);
 });
 
