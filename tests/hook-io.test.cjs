@@ -183,3 +183,14 @@ test("writes deny decisions in each harness dialect", () => {
     permissionDecisionReason: "r",
   });
 });
+
+test("resolves the directory a shell command runs in", () => {
+  const cwdOf = (tool_input, cwd = "/repo") => normalize({ tool_name: "Bash", tool_input, cwd }).commandCwd;
+  assert.equal(cwdOf({ command: "ls" }), "/repo");
+  assert.equal(cwdOf({ command: "ls", workdir: "sub" }), "/repo/sub");
+  assert.equal(cwdOf({ CommandLine: "ls", Cwd: "/other" }), "/other");
+  assert.equal(cwdOf({ command: "ls", workdir: "sub" }, ""), "");
+  assert.equal(cwdOf({ command: "ls", working_directory: "/w" }), "/w");
+  assert.equal(cwdOf({ command: "ls", cwd: "/w" }), "/w");
+  assert.equal(normalize({ tool_name: "Bash", tool_input: {}, workspace_roots: ["/repo"] }).commandCwd, "");
+});

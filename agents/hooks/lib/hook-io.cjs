@@ -74,6 +74,7 @@ const EVENT_TOOL_KINDS = {
 
 const PATH_KEYS =["file_path", "filePath", "path", "Path", "notebook_path"];
 const COMMAND_KEYS = ["command", "CommandLine", "cmd"];
+const COMMAND_CWD_KEYS = ["workdir", "Cwd", "cwd", "working_directory"];
 const PATCH_FILE_LINE = /^\*\*\* (?:Add|Update|Delete) File: (.+)$|^\*\*\* Move to: (.+)$/;
 
 function asObject(value) {
@@ -123,6 +124,12 @@ function commandOf(input) {
   return typeof value === "string" ? value : "";
 }
 
+function commandCwdOf(input, cwd) {
+  const own = firstString(...COMMAND_CWD_KEYS.map((key) => input[key]));
+  if (!own || path.isAbsolute(own)) return own || cwd;
+  return cwd ? path.resolve(cwd, own) : "";
+}
+
 function pathsOf(payload, input, rawToolName, cwd) {
   const response = asObject(payload.tool_response);
   const found =
@@ -145,7 +152,7 @@ function pathsOf(payload, input, rawToolName, cwd) {
  * @param {{ event?: string }} [hint]  event name for harnesses whose payload
  *   does not carry one (Copilot CLI)
  * @returns {{ event: string, sessionId: string, cwd: string, toolName: string,
- *   toolKind: string, command: string, filePaths: string[], stopActive: boolean,
+ *   toolKind: string, command: string, commandCwd: string, filePaths: string[], stopActive: boolean,
  *   message: string, agentType: string }}
  */
 function normalize(payload, hint = {}) {
@@ -179,6 +186,7 @@ function normalize(payload, hint = {}) {
     toolName,
     toolKind: kind,
     command,
+    commandCwd: kind === "Shell" ? commandCwdOf(input, firstString(data.cwd)) : "",
     filePaths:
       kind === "Shell" ? [] : pathsOf(data, input, toolName, cwd),
     stopActive: Boolean(
