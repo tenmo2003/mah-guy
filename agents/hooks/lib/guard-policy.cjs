@@ -3,25 +3,31 @@
  * Claude Code's `permissions.deny` list, so harnesses without one get the same
  * protection through a pre-tool hook.
  *
- * evaluate() is pure: it takes a normalized tool call (see hook-io.cjs) and
- * returns the first rule it breaks, or null.
+ * evaluate() takes a normalized tool call (see hook-io.cjs) and returns the
+ * first rule it breaks, or null.
  */
 const os = require("os");
 const path = require("path");
 const { programCalls, gitSubcommand } = require("./shell-commands.cjs");
+const { deleteViolation } = require("./delete-policy.cjs");
 
 /** GNU tools accept any unambiguous prefix of a long option. */
 function abbreviates(word, option) {
   return word.length > 2 && option.startsWith(word);
 }
 
-function isRecursiveForceDelete([program, ...args]) {
-  if (program !== "rm") return false;
+function hasOption(args, short, long) {
   const end = args.indexOf("--");
   const options = end === -1 ? args : args.slice(0, end);
-  const has = (short, long) =>
-    options.some((word) => short.test(word) || abbreviates(word, long));
-  return has(/^-[a-zA-Z]*[rR]/, "--recursive") && has(/^-[a-zA-Z]*f/, "--force");
+  return options.some((word) => short.test(word) || abbreviates(word, long));
+}
+
+function isRecursiveDelete([program, ...args]) {
+  return program === "rm" && hasOption(args, /^-[a-zA-Z]*[rR]/, "--recursive");
+}
+
+function isRecursiveForceDelete(call) {
+  return isRecursiveDelete(call) && hasOption(call.slice(1), /^-[a-zA-Z]*f/, "--force");
 }
 
 function isForcePush([program, ...args]) {
@@ -36,16 +42,9 @@ function isForcePush([program, ...args]) {
   );
 }
 
-const SHELL_RULES = [
-  {
-    matches: isRecursiveForceDelete,
-    reason: "Recursive force delete (rm -rf) is not allowed.",
-  },
-  {
-    matches: isForcePush,
-    reason: "Force push is not allowed.",
-  },
-];
+const DELETE_DENIED = "Recursive force delete (rm -rf) is not allowed.";
+const DELETE_UNCHECKED = "Recursive delete (rm -rf) could not be checked, so it is not allowed.";
+const PUSH_DENIED = "Force push is not allowed.";
 
 const SECRET_FILE = /^\.env(\..+)?$/;
 const PRIVATE_HOME_DIRS = [".ssh", ".aws"];
@@ -59,19 +58,35 @@ function fromPowerShell(command) {
   return code.replaceAll("\\", "/").replace(/`[\s\S]/g, " ");
 }
 
-function shellViolation(script) {
-  let calls;
+function shellViolation(script, findViolation) {
   try {
-    calls = programCalls(script);
+    const calls = programCalls(script);
+    return calls.some(isForcePush) ? PUSH_DENIED : findViolation(calls);
   } catch (error) {
     if (error instanceof RangeError) return "Shell command is too complex to check.";
+    // NOTE: the guard lets a call through when it crashes, but a delete is final.
+    if (/\brm\b/.test(script)) return DELETE_UNCHECKED;
     throw error;
   }
-  for (const call of calls) {
-    const rule = SHELL_RULES.find(({ matches }) => matches(call));
-    if (rule) return rule.reason;
-  }
-  return null;
+}
+
+function posixViolation(script, context) {
+  return shellViolation(script, (calls) => {
+    const deletes = calls.filter(isRecursiveDelete);
+    if (deletes.length === 0) return null;
+    try {
+      return deleteViolation(script, deletes.length, isRecursiveDelete, context);
+    } catch {
+      return DELETE_UNCHECKED;
+    }
+  });
+}
+
+/** PowerShell paths and options differ too much to judge a delete's target. */
+function powerShellViolation(command) {
+  return shellViolation(fromPowerShell(command), (calls) =>
+    calls.some(isRecursiveForceDelete) ? DELETE_DENIED : null,
+  );
 }
 
 function isInside(file, dir) {
@@ -92,8 +107,9 @@ function fileViolation(file, home) {
 }
 
 /**
- * @param {{ toolKind: string, toolName?: string, command: string, filePaths: string[] }} call
- * @param {{ home?: string }} [options]
+ * @param {{ toolKind: string, toolName?: string, command: string, commandCwd?: string, filePaths: string[] }} call
+ * @param {{ home?: string, root?: string, tempDir?: string }} [options]  without a
+ *   project root, recursive deletes are only allowed in the temp directory
  * @returns {string|null} reason the call is denied, or null to allow it
  */
 function evaluate(call, options = {}) {
@@ -101,7 +117,9 @@ function evaluate(call, options = {}) {
   if (call.toolKind === "Shell") {
     const command = call.command || "";
     const isPowerShell = call.toolName === "powershell";
-    return shellViolation(isPowerShell ? fromPowerShell(command) : command);
+    if (isPowerShell) return powerShellViolation(command);
+    const { root, tempDir } = options;
+    return posixViolation(command, { cwd: call.commandCwd, root, home, tempDir });
   }
   if (call.toolKind === "Read" || call.toolKind === "Edit") {
     for (const file of call.filePaths || []) {

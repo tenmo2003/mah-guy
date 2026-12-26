@@ -32,7 +32,7 @@ const SHELLS = new Set([
 const SCRIPT_ARGUMENT_PROGRAMS = new Set(["trap", "env", "watch", "foreach"]);
 const SCRIPT_RUNNERS = new Set(["ssh", "su", "source", "parallel", "at", "batch", "crontab"]);
 const LOOKUP_PROGRAMS = new Set(["man", "which", "whereis", "whatis", "type", "info", "tldr", "apropos"]);
-const PROGRAMS_WITH_RM = new Set(["docker", "podman", "npm", "pnpm", "yarn", "bun"]);
+const PROGRAMS_WITH_RM = new Set(["docker", "podman", "npm", "pnpm", "yarn", "bun", "aws", "gsutil", "gcloud", "svn", "hg"]);
 const FILE_RUN_WRAPPERS = new Set(["sudo", "nohup", "exec", "env", "nice", "command", "setsid"]);
 const COMPOUND_KEYWORDS = new Set(["{", "if", "while", "until", "for", "case", "select", "function", "exec", "coproc"]);
 const SUDO_OPTION_WITH_VALUE = /^-[a-zA-Z]*[ugpCDhRrTt]$/;
@@ -73,7 +73,7 @@ function gitSubcommand(args) {
 
 /** Whether the `rm` after these words is a subcommand, as in `docker rm`. */
 function isOwnSubcommand(words) {
-  return PROGRAMS_WITH_RM.has(words[0]) && !words.some((word) => /^(exec|run|x|dlx)$/.test(word));
+  return PROGRAMS_WITH_RM.has(words[0]) && !words.some((word) => /^(exec|run|x|dlx|ssh)$/.test(word));
 }
 
 function isTextCall([program, ...args]) {
@@ -327,4 +327,24 @@ function programCalls(script) {
   return finder.calls;
 }
 
-module.exports = { programCalls, gitSubcommand };
+/**
+ * Lists the commands written out in a script itself, leaving out those behind
+ * a wrapper such as `sudo` or inside text for another shell.
+ *
+ * @param {string} script
+ * @returns {{ commands: { call: string[], isLiteral: boolean }[], isBalanced: boolean }}
+ *   isLiteral is false when a substitution or glob adds to the words
+ */
+function plainCommands(script) {
+  const { commands, isBalanced } = parseCommands(script, { characters: MAX_CHARACTERS });
+  const plain = commands
+    .filter(({ isArray }) => !isArray)
+    .map(({ words, substituted, isFollowedByParen }) => {
+      const start = words.findIndex((word) => !KEYWORDS.has(word));
+      const call = start === -1 ? [] : [programName(words[start]), ...words.slice(start + 1)];
+      return { call, isLiteral: substituted.size === 0 && !isFollowedByParen };
+    });
+  return { commands: plain, isBalanced };
+}
+
+module.exports = { programCalls, plainCommands, gitSubcommand };

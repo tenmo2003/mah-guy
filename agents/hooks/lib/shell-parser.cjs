@@ -30,7 +30,7 @@ class Parser {
   }
 
   startCommand() {
-    this.command = { words: [], stdin: [], substituted: new Set(), isArray: false, isCaptured: false, owner: this.owner, line: this.line };
+    this.command = { words: [], stdin: [], substituted: new Set(), isArray: false, isFollowedByParen: false, isCaptured: false, owner: this.owner, line: this.line };
     this.isAtStart = true;
     this.startWord();
   }
@@ -112,6 +112,7 @@ class Parser {
     else if (char === "&" && next === ">") this.endWord();
     else if (char === "(") {
       const isArray = ARRAY_ASSIGNMENT.test(this.word ?? "");
+      this.command.isFollowedByParen = true;
       this.endCommand();
       const isDouble = next === "(" || this.text[this.pos - 2] === "(";
       this.open.push(isArray ? "(=" : isDouble ? "((" : "(");
@@ -285,6 +286,7 @@ class Parser {
  * @property {string[]} stdin   heredoc and here-string contents
  * @property {Set<string>} substituted  the words that hold a command substitution
  * @property {boolean} isArray  an array literal, `a=(...)`, not a command
+ * @property {boolean} isFollowedByParen  as in the glob `!(a)`
  * @property {boolean} isCaptured  its output goes to a pipe, file or group
  * @property {Command|null} owner  the command whose substitution it is in
  * @property {number} line  how many line breaks precede it

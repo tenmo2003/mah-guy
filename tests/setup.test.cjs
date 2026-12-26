@@ -298,7 +298,7 @@ test("merges into existing global settings and keeps the user's own", () => {
   const settings = readJson(path.join(home, ".claude/settings.json"));
   assert.equal(settings.model, "opus");
   assert.equal(settings.permissions.deny[0], "Bash(curl *)");
-  assert.ok(settings.permissions.deny.includes("Bash(rm -rf *)"));
+  assert.ok(settings.permissions.deny.includes("Bash(git push -f*)"));
   assert.equal(settings.hooks.Stop.length, 1);
   assert.equal(fs.readFileSync(path.join(home, ".claude/CLAUDE.md"), "utf8"), "mine\n");
 });
@@ -341,4 +341,17 @@ test("global test hook runs the tests of the project it is in", () => {
   const result = run(project, "bash", [hook, "codex"], { hook_event_name: "Stop", session_id: "g", cwd: project }, { HOME: home, TMPDIR: tempDir() });
   assert.equal(result.status, 0, result.stderr);
   assert.match(JSON.parse(result.stdout).reason, /boom/);
+});
+
+test("installed guard allows deletes inside its project only", () => {
+  const dest = tempDir();
+  run(dest, "git", ["init", "-q"]);
+  setup(dest, "--target", "claude");
+  const sub = path.join(dest, "sub");
+  fs.mkdirSync(sub);
+  const guard = path.join(dest, ".agents/hooks/guard.cjs");
+  const output = (command) =>
+    run(sub, "node", [guard, "claude"], { hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command }, cwd: sub }).stdout;
+  assert.equal(output("rm -rf ../dist"), "");
+  assert.match(output("rm -rf ../.."), /deny/);
 });

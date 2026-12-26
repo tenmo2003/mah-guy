@@ -17,7 +17,6 @@ test("denies recursive force deletes", () => {
 
 test("allows ordinary deletes", () => {
   assert.equal(shell("rm file.txt"), null);
-  assert.equal(shell("rm -r build"), null);
   assert.equal(shell("echo rm -rf"), null);
 });
 
@@ -76,7 +75,8 @@ test("denies recursive force deletes however the flags are spelled", () => {
     "rm --rec --fo x",
     "rm x -rf",
   ]);
-  allows(["rm -f x", "rm -rv x", "rm -- -rf", "rm -r -- -f", "rm -r --one-file-system x"]);
+  denies(DELETE, ["rm -rv x", "rm -r -- -f", "rm -r --one-file-system x"]);
+  allows(["rm -f x", "rm -- -rf"]);
 });
 
 test("denies force pushes however they are spelled", () => {
@@ -151,7 +151,7 @@ test("ignores redirects around a command", () => {
     "2>/dev/null rm -rf x",
     "rm -rf>log x",
   ]);
-  allows(["rm -r x > -f"]);
+  allows(["rm x > -rf"]);
 });
 
 test("looks inside command substitutions", () => {
@@ -415,9 +415,13 @@ test("does not mistake prose, values or subcommands for a program", () => {
     "files=(\n  rm -rf\n)",
     "docker rm -f -r x",
     "docker compose rm -rf",
+    "aws s3 rm s3://b/x --recursive",
+    "gsutil -m rm -r gs://b/x",
+    "gcloud storage rm -r gs://b/x",
+    "svn rm -r x",
     "npm rm -r --force x",
   ]);
-  denies(DELETE, ["docker exec c rm -rf x", "docker run i rm -rf x", 'mytool "Fix\ncd a; rm -rf x"']);
+  denies(DELETE, ["gcloud compute ssh vm -- rm -rf x", "docker exec c rm -rf x", "docker run i rm -rf x", 'mytool "Fix\ncd a; rm -rf x"']);
 });
 
 test("checks text that can reach a shell indirectly", () => {
@@ -588,4 +592,10 @@ test("matches private directories by path segment", () => {
 test("uses the current user's home by default", () => {
   const key = `${os.homedir()}/.ssh/key`;
   assert.match(evaluate({ toolKind: "Read", filePaths: [key] }), /~\/\.ssh/);
+});
+
+test("keeps the recursive force rule for PowerShell", () => {
+  const powershell = (command) => evaluate({ toolKind: "Shell", toolName: "powershell", command });
+  assert.equal(powershell("rm -r x"), null);
+  assert.match(powershell("rm -r -f x") ?? "allowed", DELETE);
 });
