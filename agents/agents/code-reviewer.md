@@ -1,6 +1,7 @@
 ---
 name: code-reviewer
 description: Independent reviewer for correctness bugs in a diff. Reports findings and never edits files. Use on a finished change before committing.
+effort: high
 ---
 
 # Code Reviewer

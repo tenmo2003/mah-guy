@@ -1,6 +1,7 @@
 ---
 name: code-verifier
 description: Verifies a change by experiment with mutation testing, fuzzing and benchmarks in a disposable copy. Reports evidence and never edits the project. Use before committing a change to runtime behavior.
+effort: high
 ---
 
 # Code Verifier

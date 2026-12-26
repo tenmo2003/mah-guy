@@ -27,6 +27,15 @@ test("renders the body as a literal multi-line string", () => {
   );
 });
 
+test("maps any effort to the Codex reasoning effort", () => {
+  for (const effort of ["low", "high", 'a"b']) {
+    assert.equal(
+      toToml(`---\nname: a\ndescription: b\neffort: ${effort}\n---\nbody`),
+      `name = "a"\ndescription = "b"\nmodel_reasoning_effort = ${JSON.stringify(effort)}\ndeveloper_instructions = '''\nbody\n'''\n`,
+    );
+  }
+});
+
 test("escapes a body that contains triple single quotes", () => {
   const toml = toToml("---\nname: a\ndescription: b\n---\nsay ''' and \\ and \"\"\"\n");
   assert.match(toml, /developer_instructions = """\nsay ''' and \\\\ and ""\\"\n"""\n$/);
