@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Vite + React</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 24px;
+        font: 16px/1.5 sans-serif;
+        color: #222;
+        background: #fff;
+      }
+      section {
+        margin-bottom: 32px;
+      }
+      button {
+        height: 36px;
+        padding: 0 12px;
+        font: inherit;
+        color: #222;
+        background: #eee;
+        border: 1px solid #999;
+      }
+      .row {
+        display: flex;
+        gap: 8px;
+      }
+      #wide {
+        width: 1600px;
+        height: 24px;
+        background: #ddd;
+      }
+      #cut {
+        width: 160px;
+        overflow: hidden;
+        white-space: nowrap;
+      }
+      #ellipsis {
+        width: 160px;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+      }
+      #spill {
+        width: 90px;
+        border: 1px solid #999;
+        padding: 8px;
+        white-space: nowrap;
+      }
+      #under {
+        position: relative;
+        width: 240px;
+      }
+      #under svg {
+        position: absolute;
+        right: 0;
+        top: 0;
+        width: 24px;
+        height: 24px;
+      }
+      #covered {
+        position: relative;
+        width: 240px;
+      }
+      #covered div {
+        position: absolute;
+        inset: 0;
+        background: #ccc;
+      }
+      #tall {
+        height: 44px;
+      }
+      #flush {
+        width: 240px;
+        border: 1px solid #999;
+      }
+      #faint {
+        color: #aaa;
+      }
+      #hidden {
+        opacity: 0;
+      }
+      #tiny {
+        font-size: 10px;
+      }
+      #tight {
+        width: 14px;
+        height: 14px;
+        padding: 0;
+        font-size: 10px;
+        line-height: 1;
+      }
+      #scroller {
+        width: 640px;
+        overflow-x: auto;
+      }
+      #scroller table {
+        width: 1100px;
+      }
+      #search::placeholder {
+        color: #bbb;
+      }
+      #headline {
+        font-family: "Satoshi", sans-serif;
+      }
+      #unfocusable:focus-visible {
+        outline: none;
+      }
+      #locked {
+        height: 160px;
+        overflow: hidden;
+        border: 1px solid #999;
+        padding: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <section><div id="wide"></div></section>
+    <section><p id="cut">Weekly market report for the puzzle team</p></section>
+    <section><p id="ellipsis">Weekly market report for the simulation team</p></section>
+    <section><p id="spill">Harbor Match, mainland China</p></section>
+    <section>
+      <p id="under">
+        Started at 02:00 and finished at 03
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="12" /></svg>
+      </p>
+    </section>
+    <section id="covered">
+      <p>Two builds are waiting</p>
+      <div></div>
+    </section>
+    <section class="row">
+      <button>Run again</button>
+      <button id="tall">Cancel run</button>
+    </section>
+    <section><p id="flush">Nothing between this text and its border</p></section>
+    <section><p id="faint">Last seen three days ago</p></section>
+    <section><p id="hidden">Waits for a scroll that never counts</p></section>
+    <section><p id="tiny">Fine print nobody can read</p></section>
+    <section><h2 id="headline">In a font nobody loads</h2></section>
+    <section>
+      <svg id="chart" width="300" height="40">
+        <text x="10" y="20">Monday 16 March</text>
+        <text x="60" y="20">Tuesday 17 March</text>
+      </svg>
+    </section>
+    <section><p id="value">Started by undefined</p></section>
+    <section><p id="soon">Weekly reports are coming soon</p></section>
+    <section><p id="raw">Finished 2026-03-18T02:51:09</p></section>
+    <section>
+      <p id="long">
+        The store answered with an error five times in a row, so the run stopped before it could translate any of the
+        names it had collected overnight from the other stores. Nothing was lost, because every step keeps what it has
+        already collected, and the next run picks up where this one stopped. If the store is still down in the morning,
+        the report leaves it out and says so at the top, together with the last day for which there are numbers. You can
+        also start the run by hand once the store answers again, which takes about four minutes and does not disturb the
+        other jobs.
+      </p>
+    </section>
+    <section id="scroller">
+      <table>
+        <tr>
+          <th>Job</th>
+          <th>Schedule</th>
+          <th>Last run</th>
+          <th>Status</th>
+        </tr>
+        <tr>
+          <td>Daily snapshot</td>
+          <td>02:00</td>
+          <td>Yesterday</td>
+          <td>Failed</td>
+        </tr>
+      </table>
+    </section>
+    <section><button id="tight" aria-label="Close">x</button></section>
+    <section>
+      <button id="nameless">
+        <svg width="16" height="16"><circle cx="8" cy="8" r="8" /></svg>
+      </button>
+    </section>
+    <section><input id="search" placeholder="Search jobs" /></section>
+    <section><button id="unfocusable">Send invite</button></section>
+    <section><img src="missing.png" alt="Bakery front" width="80" height="80" /></section>
+    <section id="locked">
+      <p>Step one</p>
+      <p>Step two</p>
+      <p>Step three</p>
+      <p>Step four</p>
+      <p>Step five</p>
+    </section>
+    <section>
+      <button id="open" onclick="document.getElementById('dialog').showModal()">New job</button>
+      <dialog id="dialog" style="width: 320px; height: 300px; overflow: auto; padding: 16px">
+        <h2>New job</h2>
+        <label>Name <input id="name" /></label>
+        <div style="height: 400px"></div>
+        <button type="submit">Create job</button>
+      </dialog>
+    </section>
+    <script>
+      console.error("Could not load the runs");
+    </script>
+  </body>
+</html>

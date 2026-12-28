@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Fine to look at, clumsy to use</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      html {
+        scroll-behavior: smooth;
+      }
+      body {
+        margin: 0;
+        font: 16px/1.5 sans-serif;
+        color: #222;
+        background: #fff;
+      }
+      header {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        height: 120px;
+        padding: 24px;
+        background: #fff;
+        border-bottom: 1px solid #ccc;
+      }
+      main {
+        padding: 24px;
+      }
+      ul {
+        padding: 0;
+        list-style: none;
+      }
+      li {
+        display: flex;
+        justify-content: space-between;
+        padding: 8px 0;
+      }
+      button {
+        height: 44px;
+        padding: 0 14px;
+        font: inherit;
+        color: #222;
+        background: #fff;
+        border: 1px solid #767676;
+      }
+      :focus-visible {
+        outline: 2px solid #0b57d0;
+      }
+      .picker {
+        position: relative;
+        width: 200px;
+        margin: 24px 0;
+      }
+      .picker button {
+        width: 100%;
+      }
+      .picker [role="listbox"] {
+        position: absolute;
+        top: 0;
+        left: 0;
+        z-index: 2;
+        width: 100%;
+        overflow: hidden;
+        background: #fff;
+        border: 1px solid #767676;
+      }
+      .picker [role="option"] {
+        padding: 10px;
+        white-space: nowrap;
+      }
+      [role="dialog"] {
+        position: fixed;
+        inset: 200px auto auto 400px;
+        z-index: 3;
+        padding: 24px;
+        background: #fff;
+        border: 1px solid #767676;
+      }
+      .toast {
+        position: fixed;
+        top: 16px;
+        left: 16px;
+        z-index: 4;
+        padding: 20px;
+        background: #fff;
+        border: 1px solid #767676;
+      }
+      .p-1 {
+        padding: 4px;
+      }
+      .p-2 {
+        padding: 8px;
+      }
+      .p-3 {
+        padding: 12px;
+      }
+      .p-4 {
+        padding: 16px;
+      }
+      .m-1 {
+        margin: 4px;
+      }
+      .m-2 {
+        margin: 8px;
+      }
+      .m-3 {
+        margin: 12px;
+      }
+      .m-4 {
+        margin: 16px;
+      }
+      .w-full {
+        width: 100%;
+      }
+      .h-10 {
+        height: 40px;
+      }
+      .text-base {
+        font-size: 16px;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <button id="save">Save changes</button>
+      <button id="clear">Clear filters</button>
+      <button id="export">Export</button>
+    </header>
+    <main>
+      <div class="p-1 p-2 p-3 p-4 m-1 m-2 m-3 m-4 w-full h-10 text-base bg-surface-2">
+        Every class here has a rule but one
+      </div>
+      <div id="messages"></div>
+      <div class="picker">
+        <button id="zone" aria-haspopup="listbox" aria-expanded="false">Time zone</button>
+        <div role="listbox" aria-label="Time zones" hidden>
+          <div role="option" tabindex="-1">Brussels</div>
+          <div role="option" tabindex="-1">Ho Chi Minh City and the rest of Vietnam</div>
+        </div>
+      </div>
+      <button id="send">Send the report</button>
+      <button id="delete">Delete all runs</button>
+      <button id="rename">Rename</button>
+      <div id="dialogs"></div>
+      <h2>Runs</h2>
+      <ul id="rows"></ul>
+    </main>
+    <script>
+      const find = (id) => document.getElementById(id);
+      find("rows").innerHTML = Array.from(
+        { length: 40 },
+        (_, index) =>
+          `<li><span>Run ${index + 1}</span><button aria-label="Run ${index + 1} again">Run again</button></li>`,
+      ).join("");
+      const toast = '<div class="toast" role="status">Your changes are saved, all of them</div>';
+      find("save").onclick = () => (find("messages").innerHTML = `<p>Your changes are saved</p>${toast}`);
+      find("rename").onclick = () => {
+        find("dialogs").innerHTML =
+          '<div role="dialog" aria-label="Rename"><label>New name <input /></label> <button>Cancel</button> <button>Rename it</button></div>';
+        document.querySelector("[role=dialog] input").focus();
+      };
+      addEventListener("keydown", ({ key }) => {
+        if (key === "Escape") find("dialogs").innerHTML = "";
+      });
+      find("clear").onclick = () => find("clear").remove();
+      find("send").onclick = () =>
+        find("rows").insertAdjacentHTML("afterend", '<p role="alert">Pick a store first</p>');
+      find("delete").onclick = () => confirm("Are you sure?") && (find("rows").innerHTML = "");
+      find("zone").onclick = () => {
+        find("zone").setAttribute("aria-expanded", "true");
+        document.querySelector("[role=listbox]").hidden = false;
+      };
+    </script>
+  </body>
+</html>

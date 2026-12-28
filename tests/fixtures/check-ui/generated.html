@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Every habit of a generated page</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 40px;
+        font:
+          16px/1.5 Inter,
+          sans-serif;
+        color: #1b1d3a;
+        background: #f3f5f9;
+      }
+      h1 span {
+        color: #5b3df5;
+      }
+      .eyebrow {
+        font-size: 12px;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 16px;
+        margin: 24px 0;
+      }
+      .card {
+        padding: 24px;
+        background: #fff;
+        border: 1px solid #dde1ec;
+        border-radius: 12px;
+      }
+      .card .card {
+        background: #f8f8ff;
+      }
+      .value {
+        font-size: 30px;
+      }
+      .tile {
+        display: grid;
+        place-items: center;
+        width: 40px;
+        height: 40px;
+        background: #ece8ff;
+        border-radius: 10px;
+      }
+      .pill {
+        display: inline-block;
+        padding: 2px 10px;
+        font-size: 13px;
+        background: #ece8ff;
+        border-radius: 999px;
+      }
+      .wash {
+        height: 80px;
+        background: linear-gradient(90deg, #5b3df5, #0ea5e9);
+      }
+      .note {
+        padding: 12px 16px;
+        background: #fff;
+        border-left: 4px solid #5b3df5;
+        border-radius: 8px;
+      }
+      a {
+        color: #5b3df5;
+      }
+    </style>
+  </head>
+  <body>
+    <p class="eyebrow">Overview</p>
+    <h1>Ship your games <span>faster</span></h1>
+    <p>Everything you need to build, test and release.</p>
+    <div class="grid">
+      <div class="card">
+        <div>Builds</div>
+        <div class="value">128</div>
+      </div>
+      <div class="card">
+        <div>Failures</div>
+        <div class="value">3</div>
+      </div>
+      <div class="card">
+        <div>Minutes</div>
+        <div class="value">42</div>
+      </div>
+    </div>
+    <p class="eyebrow">Features</p>
+    <h2>Built for teams</h2>
+    <p>Less waiting for everyone on the team.</p>
+    <div class="grid">
+      <div class="card">
+        <div class="tile">
+          <svg width="20" height="20"><circle cx="10" cy="10" r="8" /></svg>
+        </div>
+        <h3>Queue</h3>
+        <p>Runs your builds in order.</p>
+      </div>
+      <div class="card">
+        <div class="tile">
+          <svg width="20" height="20"><circle cx="10" cy="10" r="8" /></svg>
+        </div>
+        <h3>Cache</h3>
+        <p>Keeps your files between runs.</p>
+      </div>
+      <div class="card">
+        <h3>Alerts</h3>
+        <p>Tells your team at once.</p>
+        <div class="card">Slack and e-mail are ready to use today</div>
+      </div>
+    </div>
+    <p class="eyebrow">Status</p>
+    <p>
+      <span class="pill">Live</span> <span class="pill">Beta</span> <span class="pill">Stable</span>
+      <span class="pill">Paused</span>
+    </p>
+    <div class="wash"></div>
+    <p class="note">Builds are paused.</p>
+    <p><a href="#a">See the docs →</a> <a href="#b">Read more →</a></p>
+  </body>
+</html>

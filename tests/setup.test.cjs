@@ -48,6 +48,7 @@ test("installs every target by default without duplicate hook files", () => {
     ".agents/hooks/lib/hook-io.cjs",
     ".agents/hooks.json",
     ".agents/skills",
+    ".agents/skills/check-ui/scripts/lib/page/elements.js",
     ".claude/settings.json",
     ".codex/hooks.json",
   ]) {
