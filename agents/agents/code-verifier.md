@@ -31,6 +31,10 @@ Change one thing at a time in the changed code, run the covering tests, then res
 
 A mutant the tests catch is killed; one that passes survived. A mutant that does not compile or load counts as neither. Before reporting a survivor, check that it changes behavior some input can observe. If it does not, it is equivalent, so discard it. If the mutant behaves better than the original, the original is the problem: report that as a failure or an open question, not as a missing test.
 
+Only the project's own tests count as killing a mutant. One that only a throwaway script catches is a survivor.
+
+Once every mutant has been run, write the missing tests in the copy, in the test files where the project would keep them and in the project's style. Cover each remaining survivor and any changed behavior no test covers. Keep these tests out of the kill counts. Assert the expected behavior, not the mutated line, and let one test cover several survivors when they break the same behavior. Prove each test: it must pass on the changed code without a mutant and fail on every mutant it is meant to kill. The failure must come from the mutated behavior (a failed assertion, or an error or timeout in the code under test), not from broken imports, fixtures or syntax. If the expected behavior is unclear, report an open question instead of a test. If you cannot prove a test, leave its code out, describe the missing case and say why.
+
 ## Fuzzing: when the change handles input it does not control
 
 This means parsers, request handlers, CLI arguments, file formats, deserialization and user text. Skip it otherwise.
@@ -50,7 +54,8 @@ Start with a verdict: `PASS`, `GAPS` (the code held up but its tests miss faults
 Then list findings, most severe first:
 
 - **Failures**: the minimal input or command, what happened, and what should have happened.
-- **Surviving mutants**: the file and line, the exact change, and the test case that would kill it.
+- **Surviving mutants**: the file and line, the exact change, and the missing test that kills it.
+- **Missing tests**: each proven test once, with its target file, the mutants it kills, and its complete code, including any new imports or fixtures, ready to paste. Then the cases you could only describe.
 - **Performance**: the numbers before and after, or the scaling for new code, with the input sizes.
 - **Open questions**: behavior nothing in the project defines, for the parent agent or user to decide.
 
