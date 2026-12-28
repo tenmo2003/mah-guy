@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Unusual, but nothing is wrong</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      html {
+        scroll-padding-top: 90px;
+      }
+      body {
+        margin: 0;
+        font: 16px/1.5 sans-serif;
+        color: #222;
+        background: #fff;
+      }
+      header {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        padding: 12px 24px;
+        background: #fff;
+        border-bottom: 1px solid #ccc;
+      }
+      main {
+        padding: 24px;
+      }
+      section {
+        margin-bottom: 40px;
+      }
+      h1 {
+        margin: 0;
+        font-size: 40px;
+        line-height: 1;
+      }
+      h1 + p {
+        margin-top: 0;
+      }
+      button,
+      input:not([type="checkbox"]) {
+        min-height: 44px;
+        padding: 0 14px;
+        font: inherit;
+        color: #222;
+        background: #fff;
+        border: 1px solid #767676;
+        border-radius: 6px;
+      }
+      button:disabled {
+        color: #bbb;
+        border-color: #ddd;
+      }
+      :focus-visible {
+        outline: 2px solid #0b57d0;
+        outline-offset: 2px;
+      }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+      .ellipsis {
+        max-width: 220px;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+      }
+      .clamp {
+        display: -webkit-box;
+        max-width: 300px;
+        overflow: hidden;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+      }
+      .collapsed {
+        height: 0;
+        overflow: hidden;
+      }
+      .field {
+        position: relative;
+        max-width: 320px;
+      }
+      .field label {
+        display: block;
+      }
+      .field input {
+        width: 100%;
+        padding-left: 40px;
+      }
+      .field svg {
+        position: absolute;
+        bottom: 14px;
+        left: 14px;
+        width: 16px;
+        height: 16px;
+      }
+      .scroller {
+        max-width: 640px;
+        overflow-x: auto;
+        border: 1px solid #ccc;
+      }
+      .timeline {
+        display: flex;
+        width: 1100px;
+      }
+      .timeline > * {
+        flex: 1;
+        padding: 10px 16px;
+      }
+      .timeline > :last-child {
+        position: sticky;
+        right: 0;
+        background: #fff;
+        border-left: 1px solid #ccc;
+      }
+      .links {
+        display: grid;
+        gap: 24px;
+        padding: 0;
+        list-style: none;
+      }
+      .skip {
+        position: absolute;
+        top: 8px;
+        left: 8px;
+        z-index: 3;
+        background: #fff;
+        transform: translateY(-200%);
+      }
+      .skip:focus-visible {
+        transform: none;
+      }
+      .tiles {
+        display: flex;
+        gap: 8px;
+      }
+      .tiles label {
+        display: grid;
+        place-items: center;
+        width: 120px;
+        height: 48px;
+        border: 1px solid #767676;
+      }
+      .tiles input {
+        position: absolute;
+        opacity: 0;
+      }
+      .tiles label:focus-within {
+        outline: 2px solid #0b57d0;
+      }
+      code {
+        font-family: monospace;
+      }
+      .reveal {
+        opacity: 0;
+      }
+      .reveal.in-view {
+        opacity: 1;
+      }
+      .ringed {
+        position: relative;
+        outline: none;
+      }
+      .ringed:focus-visible::after {
+        content: "";
+        position: absolute;
+        inset: -4px;
+        border: 2px solid #0b57d0;
+      }
+      .card {
+        position: relative;
+        max-width: 320px;
+        padding: 16px;
+        border: 1px solid #ccc;
+        border-radius: 8px;
+      }
+      .card a::after {
+        position: absolute;
+        inset: 0;
+        content: "";
+      }
+      .avatar {
+        display: grid;
+        place-items: center;
+        width: 32px;
+        height: 32px;
+        color: #fff;
+        background: #333;
+        border-radius: 50%;
+      }
+      .choice {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        min-height: 44px;
+      }
+      .banner {
+        padding: 24px;
+        color: #fff;
+        background: linear-gradient(90deg, #123, #245);
+      }
+      .photo {
+        display: block;
+        width: 200px;
+        height: 90px;
+        object-fit: cover;
+      }
+      dialog {
+        width: min(420px, calc(100vw - 32px));
+        max-height: 420px;
+        padding: 0;
+        border: 1px solid #767676;
+      }
+      dialog form {
+        display: grid;
+        grid-template-rows: auto minmax(0, 1fr) auto;
+        max-height: 418px;
+      }
+      dialog :is(h2, footer) {
+        margin: 0;
+        padding: 16px;
+      }
+      dialog footer {
+        display: flex;
+        gap: 8px;
+        justify-content: flex-end;
+        border-top: 1px solid #ccc;
+      }
+      .body {
+        overflow: auto;
+        padding: 0 16px;
+      }
+      @media (max-width: 639px) {
+        .scroller {
+          display: none;
+        }
+        .links {
+          gap: 0;
+        }
+        .links a {
+          display: block;
+          padding: 12px 0;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <a class="skip" href="#open">Skip to the first button</a>
+    <header>
+      <button id="open" onclick="document.getElementById('dialog').showModal()">New job</button>
+      <button>Refresh</button>
+      <button disabled>Cancel run</button>
+    </header>
+    <main>
+      <section>
+        <h1>Lê Thị Ngọc Hân and Jean-Baptiste own these two builds</h1>
+        <p>
+          Every build keeps its log for thirty days. Read <a href="#retention">how long files are kept</a> before you
+          delete one.
+        </p>
+        <span class="sr-only">Two builds are running and a third one is waiting for a free machine</span>
+      </section>
+      <section>
+        <p class="ellipsis" title="Weekly market report for the puzzle and simulation team">
+          Weekly market report for the puzzle and simulation team
+        </p>
+        <div>
+          <p class="clamp">
+            The store answered with an error five times in a row, so the run stopped before it could translate any of
+            the names it had collected overnight from the other stores.
+          </p>
+          <button aria-expanded="false" onclick="showAll(this)">Show all of it</button>
+        </div>
+        <div class="collapsed"><p>Closed panel with text that nobody should see yet</p></div>
+      </section>
+      <section class="field">
+        <label for="search">Find a job</label>
+        <input id="search" placeholder="Name or number" />
+        <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="6" /></svg>
+      </section>
+      <section class="scroller">
+        <div class="timeline">
+          <div>Collect charts</div>
+          <div><button>Change the time</button></div>
+          <div>Translate names</div>
+          <div>Shortlist candidates</div>
+          <div><button>Run now</button></div>
+        </div>
+      </section>
+      <section>
+        <ul class="links">
+          <li><a href="#collect">Collect charts</a></li>
+          <li><a href="#translate">Translate names</a></li>
+        </ul>
+        <div class="tiles">
+          <label>Hourly<input type="radio" name="how-often" checked /></label>
+          <label>Daily<input type="radio" name="how-often" /></label>
+        </div>
+        <p>The job that started it is <code>ads_backfill_2026-03-18T02:51:09</code></p>
+      </section>
+      <section style="margin-top: 900px">
+        <p class="reveal">Hidden again as soon as it leaves the screen</p>
+        <button class="ringed" onclick="showAll(this)">Drawn with a pseudo-element</button>
+      </section>
+      <section>
+        <h2>Last runs</h2>
+        <div id="runs" aria-busy="true"><p>Loading the last runs</p></div>
+      </section>
+      <section class="card">
+        <h2><a href="#harbor">Harbor Match</a></h2>
+        <p>Last build passed two hours ago</p>
+      </section>
+      <section>
+        <span class="avatar">JB</span>
+        <label class="choice"><input type="checkbox" /> Tell me when it fails</label>
+      </section>
+      <section class="banner">Builds are paused while the signing keys are renewed</section>
+      <section>
+        <img
+          class="photo"
+          alt="Build machines"
+          src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Crect width='300' height='300' fill='%23789'/%3E%3C/svg%3E"
+        />
+      </section>
+    </main>
+    <dialog id="dialog" aria-labelledby="dialog-title">
+      <form method="dialog">
+        <h2 id="dialog-title">New job</h2>
+        <div class="body">
+          <label class="choice"><input type="checkbox" /> Collect charts</label>
+          <label class="choice"><input type="checkbox" /> Translate names</label>
+          <label class="choice"><input type="checkbox" /> Normalise titles</label>
+          <label class="choice"><input type="checkbox" /> Shortlist candidates</label>
+          <label class="choice"><input type="checkbox" /> Count adverts</label>
+          <label class="choice"><input type="checkbox" /> Write the report</label>
+          <label class="choice"><input type="checkbox" /> Send the report</label>
+          <label class="choice"><input type="checkbox" /> Clean up afterwards</label>
+        </div>
+        <footer>
+          <button type="button">Cancel</button>
+          <button type="submit">Create job</button>
+        </footer>
+      </form>
+    </dialog>
+    <script>
+      const toggle = (entries) =>
+        entries.forEach(({ target, isIntersecting }) => target.classList.toggle("in-view", isIntersecting));
+      new IntersectionObserver(toggle).observe(document.querySelector(".reveal"));
+      const showAll = (button) => {
+        button.setAttribute("aria-expanded", "true");
+        document.querySelector(".clamp").classList.remove("clamp");
+      };
+      const show = (text) => {
+        const runs = document.getElementById("runs");
+        runs.removeAttribute("aria-busy");
+        runs.firstElementChild.textContent = text;
+      };
+      fetch("runs.json")
+        .then((response) => (response.ok ? response.json() : Promise.reject(new Error("The server could not answer"))))
+        .then((runs) => show(`${runs.length} runs since yesterday`))
+        .catch((error) => show(`Could not load the runs. ${error.message}.`));
+    </script>
+  </body>
+</html>

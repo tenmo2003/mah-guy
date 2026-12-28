@@ -33,7 +33,8 @@ Before committing a non-trivial change (skip for typos and config tweaks), in th
 1. Run the `comment-sicko` agent on the diff. It edits files, so it runs first.
 2. Run the `code-reviewer` agent on the resulting diff, passing only the diff and not your own conclusions.
 3. If the diff changes runtime behavior (skip for docs, config and styling), run the `code-verifier` agent on the same diff, also without your own conclusions. It works in a disposable copy, so it can run alongside the reviewer.
-4. Fix the real findings and add the missing tests the verifier reports, writing the ones it only describes and checking that each asserts intended behavior, then re-run the tests and the formatter.
+4. If the diff changes what people see, run the `check-ui` skill on the pages it touches.
+5. Fix the real findings and add the missing tests the verifier reports, writing the ones it only describes and checking that each asserts intended behavior, then re-run the tests and the formatter.
 
 ## Git
 

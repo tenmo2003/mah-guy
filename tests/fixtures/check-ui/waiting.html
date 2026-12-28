@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Never tells what is going on</title>
+  </head>
+  <body>
+    <script>
+      const load = async () => {
+        const answer = await fetch("runs.json").catch(() => null);
+        document.body.innerHTML = '<p aria-busy="true">Loading the runs</p>';
+        if (!answer?.ok) return;
+        document.body.innerHTML = `<p>${(await answer.json()).length} runs since yesterday</p>`;
+      };
+      load();
+    </script>
+  </body>
+</html>
