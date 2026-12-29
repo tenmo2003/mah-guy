@@ -553,6 +553,7 @@ describe("in a browser", browserTests, () => {
       <style>button { height: 44px; font-size: 16px; color: #222 } @media (min-width: 640px) { button { display: none } }</style>
       <p style="color: #aaa">Two runs</p><button onclick="this.after('Opened')">Menu</button>`);
     const { findings, notes } = await reportOn(page, "--widths", "390,1440", "--state", "click Menu");
+    assert.ok(notes.every((note) => typeof note === "string"));
     assert.match(notes.join("\n"), /after "click Menu" was not checked at 1440px: Nothing on the page matches "Menu"/);
     assert.ok(findings.some(({ check }) => check === "low-contrast"));
   });
@@ -808,6 +809,62 @@ describe("in a browser", browserTests, () => {
     assertFaults(findings, [["low-contrast", "Two runs"]]);
   });
 
+  const FOCUS_RING =
+    "<style>button { font: inherit; min-height: 44px; display: block } :focus-visible { outline: 3px solid #00f }</style>";
+  const buttons = (count) => Array.from({ length: count }, (_, index) => `<button>Run ${index}</button>`).join("");
+
+  it("finds faults far down a long page", async () => {
+    const cover = (text) =>
+      `<div style="position: relative; width: 200px">${text}<div style="position: absolute; inset: 0; background: #fff"></div></div>`;
+    const page = pageWith(
+      `${FOCUS_RING}${buttons(450)}${"<p>Passed</p>".repeat(100)}${cover("<p>Two builds wait</p>")}${cover('<button aria-label="Stop"></button>')}`,
+    );
+    const { findings, notes } = await reportOn(page, "--widths", "1440");
+    const covered = summaryOf(findings).filter((entry) => entry.startsWith("covered "));
+    assert.ok(covered.some((entry) => entry.includes("Two builds wait")));
+    assert.ok(covered.some((entry) => entry.includes("Stop") && entry.includes("clicks on it land on")));
+    assert.ok(notes.some((note) => note.includes("only the first 300 stops of the Tab key")));
+  });
+
+  it("follows the Tab key past the first hundred controls", async () => {
+    const page = pageWith(`${FOCUS_RING}${buttons(120)}<a href="#top" style="outline: none">Back to top</a>`);
+    const { findings, notes } = await reportOn(page, "--widths", "1440");
+    assertFaults(findings, [["focus-invisible", "Back to top"]]);
+    assert.ok(!notes.some((note) => note.includes("only the first")));
+  });
+
+  it("follows the Tab key through an embedded page and out again", async () => {
+    const inside = buttons(5).replaceAll('"', "&quot;");
+    const frame = `<iframe title="Preview" srcdoc="${inside}"></iframe>`;
+    const page = pageWith(`${FOCUS_RING}${buttons(2)}${frame}<a href="#top" style="outline: none">Back to top</a>`);
+    const { findings } = await reportOn(page, "--widths", "1440");
+    assertFaults(findings, [["focus-invisible", "Back to top"]]);
+  });
+
+  const component = (mode, inside) => `<x-tools></x-tools><script>
+    customElements.define("x-tools", class extends HTMLElement {
+      connectedCallback() { this.attachShadow({ mode: "${mode}" }).innerHTML = ${JSON.stringify(inside)}; }
+    });
+  </script>`;
+  const RING_INSIDE =
+    "<style>button { font: inherit; min-height: 44px; transition: outline-color 1s } button:focus-visible { outline: 3px solid #00f }</style>";
+  const PLAIN_LINK = '<a href="#top" style="outline: none">Back to top</a>';
+
+  it("follows the Tab key into web components", async () => {
+    const inside = `${RING_INSIDE}${buttons(5)}<button style="outline: none">Stop</button>`;
+    const { findings } = await reportOn(pageWith(`${component("open", inside)}${PLAIN_LINK}`), "--widths", "1440");
+    assertFaults(findings, [
+      ["focus-invisible", "Stop"],
+      ["focus-invisible", "Back to top"],
+    ]);
+  });
+
+  it("says so when it loses the Tab key", async () => {
+    const page = pageWith(`${component("closed", RING_INSIDE + buttons(5))}${PLAIN_LINK}`);
+    const { notes } = await reportOn(page, "--widths", "1440");
+    assert.ok(notes.some((note) => note.includes("the Tab key was not followed past <x-tools>")));
+  });
+
   it("accepts text with a background in the middle of a sentence", async () => {
     const code = (text, overflow) =>
       `<code style="background: #eee; padding: 2px 4px; overflow: ${overflow}">${text}</code>`;
@@ -825,6 +882,89 @@ describe("in a browser", browserTests, () => {
     assertFaults(findings, [["text-cut-off", "Two builds are waiting"]]);
   });
 
+  it("says so when a page has more text than it checks", async () => {
+    const { notes } = await reportOn(pageWith("<p>Passed</p>".repeat(5001)), "--widths", "1440");
+    assert.ok(notes.some((note) => note.includes("only the first 5000 texts were checked")));
+  });
+
+  const stickyBar =
+    '<header style="position: sticky; top: 0; height: 120px; padding: 0 16px; background: #eee">Runs</header>';
+  const BLOCKS = "<style>button { display: block }</style>";
+
+  it("finds focus that a sticky bar covers inside a web component", async () => {
+    const page = pageWith(component("open", `${RING_INSIDE}${BLOCKS}${stickyBar}${buttons(40)}`));
+    const { findings } = await reportOn(page, "--widths", "1440");
+    assertFaults(findings, [["focus-hidden", "covers it"]]);
+  });
+
+  it("goes back all the way to find focus that a sticky bar covers", async () => {
+    const page = pageWith(`${FOCUS_RING}<section>${stickyBar}${buttons(30)}</section>${buttons(60)}`);
+    const { findings } = await reportOn(page, "--widths", "1440");
+    assertFaults(findings, [["focus-hidden", "covers it"]]);
+  });
+
+  it("follows the Tab key into a web component inside another one", async () => {
+    const page = pageWith(`<x-outer></x-outer><script>
+      const define = (name, inside) => customElements.define(name, class extends HTMLElement {
+        connectedCallback() { this.attachShadow({ mode: "open" }).innerHTML = inside; }
+      });
+      define("x-inner", ${JSON.stringify(`${RING_INSIDE}<button style="outline: none">Stop</button>`)});
+      define("x-outer", "<x-inner></x-inner>");
+    </script>`);
+    const { findings } = await reportOn(page, "--widths", "1440");
+    assertFaults(findings, [["focus-invisible", "Stop"]]);
+  });
+
+  it("accepts focus that a web component shows around itself or with a slow colour change", async () => {
+    const plain = "<style>button { font: inherit; min-height: 44px; outline: none }</style><button>Stop</button>";
+    const slow = `<style>button { font: inherit; min-height: 44px; outline: none; color: #222; background: #fff; transition: background 1s }
+      button:focus-visible { background: #ffd }</style><button>Stop</button>`;
+    const reports = await Promise.all([
+      reportOn(
+        pageWith(`<style>x-tools:focus-within { outline: 3px solid #00f }</style>${component("open", plain)}`),
+        "--widths",
+        "1440",
+      ),
+      reportOn(pageWith(component("open", slow)), "--widths", "1440"),
+    ]);
+    for (const { findings } of reports) assertFaults(findings, []);
+  });
+
+  it("notices when Tab leaves a dialog for an embedded page", async () => {
+    const page = pageWith(`
+      <style>button { height: 44px; font-size: 16px; color: #222 }</style>
+      <button onclick="box.hidden = false; cancel.focus()">Rename</button>
+      <div id="box" hidden role="dialog" aria-label="Rename the run"
+        style="position: fixed; top: 200px; left: 200px; padding: 40px; background: #fff"><button id="cancel">Cancel</button></div>
+      <iframe title="Preview" srcdoc="<button>Run 1</button>"></iframe>
+      <script>onkeydown = (event) => { if (event.key === "Escape") { box.hidden = true; document.querySelector("button").focus() } }</script>`);
+    const { findings } = await reportOn(page, "--widths", "1440", "--state", "click Rename");
+    assert.ok(findings.some(({ check }) => check === "focus-escapes"));
+  });
+
+  it("accepts a dialog with a web component and radio buttons in it", async () => {
+    const page = pageWith(`
+      ${FOCUS_RING}<style>input { width: 24px; height: 24px }</style>
+      <button onclick="box.showModal()">Filter</button>
+      <dialog id="box" aria-label="Filter the runs"><form method="dialog">
+        ${component("open", RING_INSIDE + buttons(3).replaceAll("<button", '<button type="button"'))}
+        <p><label><input type="radio" name="kind"> Passed</label></p>
+        <p><label><input type="radio" name="kind"> Failed</label></p>
+        <button>Apply</button>
+      </form></dialog>`);
+    const { findings, notes } = await reportOn(page, "--widths", "1440", "--state", "press Tab; press Enter");
+    assertFaults(findings, []);
+    assert.ok(!notes.some((note) => note.includes("the Tab key was not followed")));
+  });
+
+  it("says once when it loses the Tab key in a dialog it opened by itself", async () => {
+    const page = pageWith(`
+      ${FOCUS_RING}<button aria-haspopup="dialog" onclick="box.showModal()">Filter</button>
+      <dialog id="box" aria-label="Filter the runs">${component("closed", RING_INSIDE + buttons(5))}<form method="dialog"><button>Apply</button></form></dialog>`);
+    const { notes } = await reportOn(page, "--widths", "390,1440");
+    assert.equal(notes.filter((note) => note.includes("the Tab key was not followed past <x-tools>")).length, 1);
+  });
+
   it("accepts a label placed outside an inline wrapper with overflow hidden", async () => {
     const label = '<span style="position: absolute; left: 20px; white-space: nowrap">Two builds are waiting</span>';
     const page = pageWith(`<p><span style="position: relative; overflow: hidden">Runs ${label}</span></p>`);
@@ -835,6 +975,45 @@ describe("in a browser", browserTests, () => {
     );
   });
 
+  it("does not call focus hidden when a fixed box covers only the middle of an embedded page", async () => {
+    const frame = `<iframe title="Preview" style="display: block; width: 400px; height: 400px" srcdoc="<button>Run 1</button>"></iframe>`;
+    const box = '<div style="position: fixed; top: 180px; left: 180px; padding: 20px; background: #eee">Saved</div>';
+    const page = pageWith(`${FOCUS_RING}${frame}<button>Stop</button>${box}`);
+    const { findings } = await reportOn(page, "--widths", "1440");
+    assertFaults(findings, []);
+  });
+
+  it("does not blame a sticky bar for what covers a button inside the bar", async () => {
+    const cover = '<span style="position: absolute; inset: 0; background: #eee"></span>';
+    const page = pageWith(`${FOCUS_RING}
+      <header style="position: sticky; top: 0; padding: 16px; background: #eee">
+        <div style="position: relative; width: 120px"><button>Stop</button>${cover}</div>
+      </header>`);
+    const { findings } = await reportOn(page, "--widths", "1440");
+    assertFaults(findings, [["covered", "Stop"]]);
+  });
+
+  it("does not mistake the sticky title of a focused list for a bar on top of it", async () => {
+    const page = pageWith(`${FOCUS_RING}
+      <div tabindex="0" role="region" aria-label="Log" style="height: 80px; overflow: auto">
+        <div style="position: sticky; top: 0; height: 60px; padding: 0 16px; background: #eee">Log of the run</div>${"<p>Passed</p>".repeat(9)}
+      </div>`);
+    const { findings } = await reportOn(page, "--widths", "1440");
+    assertFaults(findings, []);
+  });
+
+  it("follows the Tab key through a page embedded as an object", async () => {
+    const inside = `data:text/html,${encodeURIComponent(buttons(5))}`;
+    const frame = `<object title="Preview" type="text/html" width="300" height="200" data="${inside}"></object>`;
+    const { findings } = await reportOn(pageWith(`${FOCUS_RING}${frame}${PLAIN_LINK}`), "--widths", "1440");
+    assertFaults(findings, [["focus-invisible", "Back to top"]]);
+  });
+
+  it("says so when a page has more controls than it checks", async () => {
+    const { notes } = await reportOn(pageWith("<button>Run</button> ".repeat(5001)), "--widths", "1440");
+    assert.ok(notes.some((note) => note.includes("only the first 5000 controls were checked")));
+  });
+
   it("sees what an inline drawing cuts off", async () => {
     const wide = '<foreignObject width="3000" height="60"><div style="width: 2900px">chart</div></foreignObject>';
     const page = pageWith(
@@ -842,6 +1021,45 @@ describe("in a browser", browserTests, () => {
     );
     const { findings } = await reportOn(page, "--widths", "1440");
     assertFaults(findings, [["page-too-wide", "wide banner"]]);
+  });
+
+  it("notices focus that goes into an embedded page nobody can see", async () => {
+    const frame = `<iframe title="Chat" style="opacity: 0" srcdoc="<button>Send</button><button>Close</button>"></iframe>`;
+    const { findings } = await reportOn(pageWith(`${FOCUS_RING}${frame}${buttons(1)}`), "--widths", "1440");
+    assertFaults(findings, [["focus-lost", "Chat"]]);
+  });
+
+  it("follows the Tab key through an embed element", async () => {
+    const page = pageWith(
+      `${FOCUS_RING}<embed type="text/html" src="inner.html" width="300" height="200">${PLAIN_LINK}`,
+    );
+    fs.writeFileSync(path.join(path.dirname(page), "inner.html"), buttons(5));
+    const { findings } = await reportOn(page, "--widths", "1440");
+    assertFaults(findings, [["focus-invisible", "Back to top"]]);
+  });
+
+  it("says so when it loses the Tab key at the end of the page", async () => {
+    const page = pageWith(`${FOCUS_RING}${buttons(2)}${component("closed", RING_INSIDE + buttons(5))}`);
+    const { notes } = await reportOn(page, "--widths", "1440");
+    assert.ok(notes.some((note) => note.includes("the Tab key was not followed past <x-tools>")));
+  });
+
+  it("says so when an editor keeps the Tab key for itself", async () => {
+    const editor = `<textarea aria-label="Script" onkeydown="if (event.key === 'Tab') event.preventDefault()"></textarea>`;
+    const { notes } = await reportOn(pageWith(`${FOCUS_RING}${editor}${buttons(5)}`), "--widths", "1440");
+    assert.ok(notes.some((note) => note.includes("the Tab key was not followed past <textarea>")));
+  });
+
+  it("does not claim to have missed anything when it saw every stop", async () => {
+    const palette = `<div role="dialog" aria-modal="true" aria-label="Commands" style="position: fixed; inset: 200px; background: #fff">
+      <input aria-label="Command" autofocus></div><script>
+        addEventListener("keydown", (event) => { if (event.key === "Tab") event.preventDefault(); });
+        document.querySelector("input").focus();
+      </script>`;
+    const reports = await Promise.all(
+      [palette, FOCUS_RING + buttons(300)].map((markup) => reportOn(pageWith(markup), "--widths", "1440")),
+    );
+    for (const { notes } of reports) assert.ok(!notes.some((note) => /only the first|not followed/.test(note)));
   });
 
   it("lists what can be clicked when a step finds nothing", async () => {

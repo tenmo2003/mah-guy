@@ -3,6 +3,7 @@
   const { controls, describe, finding, isMoving, isPainted, openLayer, paintedSides, selfAndAncestors, shared } = ui;
   const { shownElements, styleOf } = ui;
   const round = Math.round;
+  const MAX_HIT_TESTS = 5000;
 
   // Glyphs fill only the middle of a line's box, so tight line heights are not an overlap.
   const inked = (line) => ({
@@ -125,10 +126,17 @@
     return Boolean(label && (label.contains(element) || label.control === element));
   }
 
+  function firstOf(items, what) {
+    if (items.length > MAX_HIT_TESTS) {
+      ui.limitsReached.push(`only the first ${MAX_HIT_TESTS} ${what} were checked for something lying on top`);
+    }
+    return items.slice(0, MAX_HIT_TESTS);
+  }
+
   function coveredContent(runs) {
     const found = [];
     const range = document.createRange();
-    for (const { node, element } of runs.slice(0, 500)) {
+    for (const { node, element } of firstOf(runs, "texts")) {
       const firstLine = () => {
         range.selectNodeContents(node);
         return range.getClientRects()[0];
@@ -139,7 +147,7 @@
         found.push(finding("covered", element, `hidden behind ${describe(cover)}`));
       }
     }
-    for (const control of controls().slice(0, 400)) {
+    for (const control of firstOf(controls(), "controls")) {
       if (styleOf(control).pointerEvents === "none" || styleOf(control).opacity === "0") continue;
       const cover = coverOf(
         control,

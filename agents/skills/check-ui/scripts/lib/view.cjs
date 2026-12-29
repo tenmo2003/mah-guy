@@ -139,6 +139,7 @@ async function checkView(browser, { url, state, width, isDark, isWidest, isNarro
     if (!isDark) findings.push(...(await checkLongerText(page, findings)));
     if (mayClose) findings.push(...(await closeWithEscape(page)));
     findings.push(...dialogs());
+    const limitsReached = await page.evaluate(() => globalThis.__checkUi.limitsReached);
     const place = { state: state.label, width, isDark };
     const hadNoRequests = page.interception?.count === 0;
     return {
@@ -148,6 +149,7 @@ async function checkView(browser, { url, state, width, isDark, isWidest, isNarro
       popups,
       hadNoRequests,
       isCutShort,
+      limitsReached,
     };
   } catch (error) {
     if (!(error instanceof StepError)) throw error;
@@ -156,6 +158,7 @@ async function checkView(browser, { url, state, width, isDark, isWidest, isNarro
       look: null,
       shots: [],
       popups: [],
+      limitsReached: [],
       failure: { state: state.label, width, reason: error.message },
     };
   } finally {
