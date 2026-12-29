@@ -165,6 +165,12 @@
     return overflowX === "visible" && overflowY === "visible" ? document.body : document.documentElement;
   }
 
+  /** Overflow and the client sizes mean nothing on these. Pictures, frames and drawings are inline too, but do clip. */
+  const isInlineText = (element) =>
+    element instanceof HTMLElement &&
+    styleOf(element).display === "inline" &&
+    !element.matches("img,video,canvas,iframe,object,embed");
+
   /** Boxes with overflow that apply to this element's content, nearest first. The page's own scrolling is left out. */
   function clippers(element) {
     const found = [];
@@ -178,7 +184,8 @@
           ? establishesBlock(style)
           : position !== "absolute" || style.position !== "static" || establishesBlock(style);
       if (!holds) continue;
-      if (style.overflowX !== "visible" || style.overflowY !== "visible") found.push({ box, style });
+      if (!isInlineText(box) && (style.overflowX !== "visible" || style.overflowY !== "visible"))
+        found.push({ box, style });
       position = style.position;
     }
     return found;
@@ -252,10 +259,13 @@
     clippers,
     controls,
     describe,
+    elementsIn,
     establishesBlock,
     finding,
+    isInlineText,
     isModal,
     isShown,
+    limitsReached: [],
     nameOf,
     noticeLastingLayers,
     openDialog,

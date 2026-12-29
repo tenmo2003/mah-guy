@@ -3,8 +3,7 @@ const { clickAt, press } = require("./steps.cjs");
 const NAMED_ROLES = new Set(
   "button link textbox searchbox combobox checkbox radio switch slider spinbutton tab menuitem".split(" "),
 );
-const MAX_FOCUS_STOPS = 60;
-const MAX_STOPS_BACK = 40;
+const MAX_FOCUS_STOPS = 300;
 
 function collectErrors(page) {
   const errors = new Set();
@@ -108,18 +107,27 @@ async function walkWithTab(page) {
   const found = [];
   let strangers = 0;
   let stops = 0;
-  for (; stops < MAX_FOCUS_STOPS && strangers < 3; stops++) {
+  let isDone = false;
+  let lastLostAt = null;
+  // One Tab more than the limit, to see whether anything follows.
+  for (; stops <= MAX_FOCUS_STOPS && strangers < 3; stops++) {
     await press(page, "Tab");
-    const { done, isUnknown, hasLeftLayer, findings } = await page.evaluate(() => globalThis.__checkUi.focusStop());
+    const stop = await page.evaluate(() => globalThis.__checkUi.focusStop());
+    const { done, isUnknown, lostAt, hasLeftLayer, findings } = stop;
     if (hasLeftLayer) {
       const detail = "Tab moves on to the page behind it";
       return [...found, { check: "focus-escapes", where: "the open dialog", kind: "layer", detail }];
     }
     found.push(...findings);
-    if (done) break;
+    isDone = done;
+    if (isDone) break;
     if (isUnknown) strangers++;
+    lastLostAt = lostAt;
   }
-  for (let back = 0; back < Math.min(stops, MAX_STOPS_BACK); back++) {
+  const note = (text) => page.evaluate((line) => globalThis.__checkUi.limitsReached.push(line), text);
+  if (stops > MAX_FOCUS_STOPS) await note(`only the first ${MAX_FOCUS_STOPS} stops of the Tab key were checked`);
+  else if (!isDone && lastLostAt) await note(`the Tab key was not followed past ${lastLostAt}`);
+  for (let back = 0; back < stops; back++) {
     await press(page, "Shift+Tab");
     const { done, findings } = await page.evaluate(() => globalThis.__checkUi.focusStopBackwards());
     if (done) break;

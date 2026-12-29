@@ -134,12 +134,13 @@ function failedStates(results, widths) {
   });
 }
 
-function notesOn({ browser, results, skipped, failed }) {
+function notesOn({ browser, results, openedResults, skipped, failed }) {
   const notes = failed.filter(({ isEverywhere }) => !isEverywhere).map(({ text }) => text);
   if (!browser.sandboxed)
     notes.push("this system blocks Chrome's sandbox, so it ran without. Check only pages you trust.");
   if (results.some((result) => result.isCutShort))
     notes.push('the page is longer than its screenshots show. Check the rest with a "scroll X" step.');
+  notes.push(...new Set([...results, ...openedResults].flatMap((result) => result.limitsReached)));
   if (results.some((result) => result.hadNoRequests))
     notes.push("the page sends no data requests, so there was nothing to fail or delay.");
   if (skipped.length > 0)
@@ -178,7 +179,7 @@ async function main(argv) {
         name: `${view.state.label}, ${view.width}px`,
         shots: openedResults[index].shots,
       })),
-      notes: notesOn({ browser, results, skipped, failed }),
+      notes: notesOn({ browser, results, openedResults, skipped, failed }),
     };
     console.log(
       options.json ? JSON.stringify({ ...report, findings: mergeFindings(findings) }, null, 2) : formatReport(report),
