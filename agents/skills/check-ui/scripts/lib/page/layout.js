@@ -9,6 +9,7 @@
 
   const edges = (box) => {
     const outer = box.getBoundingClientRect();
+    if (ui.isInlineText(box)) return outer;
     return {
       left: outer.left + box.clientLeft,
       top: outer.top + box.clientTop,

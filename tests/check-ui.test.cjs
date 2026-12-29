@@ -808,6 +808,42 @@ describe("in a browser", browserTests, () => {
     assertFaults(findings, [["low-contrast", "Two runs"]]);
   });
 
+  it("accepts text with a background in the middle of a sentence", async () => {
+    const code = (text, overflow) =>
+      `<code style="background: #eee; padding: 2px 4px; overflow: ${overflow}">${text}</code>`;
+    const page = pageWith(`<p>Set ${code("retries", "visible")} and ${code("timeout", "hidden")} for each run.</p>`);
+    const { findings } = await reportOn(page, "--widths", "1440");
+    assertFaults(findings, []);
+  });
+
+  it("notices text cut off by a box around an inline wrapper", async () => {
+    const label = '<span style="position: absolute; left: 150px; white-space: nowrap">Two builds are waiting</span>';
+    const page = pageWith(
+      `<div style="overflow: hidden; width: 200px; height: 40px">Runs <span style="position: relative">${label}</span></div>`,
+    );
+    const { findings } = await reportOn(page, "--widths", "1440");
+    assertFaults(findings, [["text-cut-off", "Two builds are waiting"]]);
+  });
+
+  it("accepts a label placed outside an inline wrapper with overflow hidden", async () => {
+    const label = '<span style="position: absolute; left: 20px; white-space: nowrap">Two builds are waiting</span>';
+    const page = pageWith(`<p><span style="position: relative; overflow: hidden">Runs ${label}</span></p>`);
+    const { findings } = await reportOn(page, "--widths", "1440");
+    assertFaults(
+      findings.filter(({ check }) => check !== "overlap"),
+      [],
+    );
+  });
+
+  it("sees what an inline drawing cuts off", async () => {
+    const wide = '<foreignObject width="3000" height="60"><div style="width: 2900px">chart</div></foreignObject>';
+    const page = pageWith(
+      `<div style="width: 2400px">wide banner</div><svg width="300" height="60" style="overflow: hidden">${wide}</svg>`,
+    );
+    const { findings } = await reportOn(page, "--widths", "1440");
+    assertFaults(findings, [["page-too-wide", "wide banner"]]);
+  });
+
   it("lists what can be clicked when a step finds nothing", async () => {
     const page = path.join(FIXTURES, "sound.html");
     const { code, stderr } = await checkUi(page, "--widths", "1440", "--state", "click Delete");
