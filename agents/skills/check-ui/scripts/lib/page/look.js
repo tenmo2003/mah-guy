@@ -8,6 +8,7 @@
   const REFLEX_FONTS =
     /^(inter|geist|space grotesk|bricolage grotesque|instrument (serif|sans)|fraunces|playfair display|dm (sans|serif display)|plus jakarta sans|outfit|syne|manrope|sora|cormorant( garamond)?|newsreader|crimson pro|ibm plex (sans|mono|serif)|jetbrains mono)( variable)?$/i;
   const HEADINGS = "h1,h2,h3,h4,[role=heading],[data-slot$=title]";
+  const THINNEST_CONTENT = 8;
   const HUES = [
     [15, "red"],
     [45, "orange"],
@@ -120,6 +121,38 @@
     });
   }
 
+  function nextShown(element) {
+    let next = element.nextElementSibling;
+    while (next && (!ui.isShown(next) || boxOf(next).height < THINNEST_CONTENT)) next = next.nextElementSibling;
+    return next;
+  }
+
+  const isNamedHeader = (box) => Boolean(box?.matches("header,[class*=header i],[data-slot*=header]"));
+
+  function isCard(box) {
+    if (!box || box.matches("body,main")) return false;
+    const sides = paintedSides(box);
+    return box.matches("section,article,form,fieldset") || (sides.left && sides.right);
+  }
+
+  function holdsNothingBut(heading, line, box) {
+    if (!box || box.matches("body,main") || isCard(box)) return false;
+    const lettersIn = (elements) =>
+      elements
+        .flatMap((element) => ui.textRuns(element))
+        .map(({ text }) => text.replace(/\s+/g, "").length)
+        .reduce((sum, length) => sum + length, 0);
+    return lettersIn([box]) === lettersIn([heading, line, ...controls(box)]);
+  }
+
+  const levelOf = (heading) =>
+    [heading.tagName, heading.dataset.slot, heading.getAttribute("aria-level")].filter(Boolean).join(" ");
+
+  function startsWithPeerOf(heading, element) {
+    const first = [element, ...element.querySelectorAll(HEADINGS)].find((item) => item.matches(HEADINGS));
+    return first && levelOf(first) === levelOf(heading) && wordsIn(element).startsWith(wordsIn(first));
+  }
+
   function checkExplanations() {
     const elements = shownElements();
     const onFirstScreen = elements.filter((element) => boxOf(element).top + scrollY < innerHeight);
@@ -136,9 +169,18 @@
       element.matches(ui.CONTROLS) ||
       (wordsIn(element) && wordsIn(element) === controls(element).map(wordsIn).join("\n"));
     const isWholeSection = (heading, line) => {
-      const header = line.parentElement?.matches("header,[class*=header i],[data-slot*=header]") && line.parentElement;
-      const next = line.nextElementSibling ?? (header && header.nextElementSibling);
-      return !heading.matches("h1") && (!next || holdsOnlyControls(next));
+      if (heading.matches("h1")) return false;
+      let isNamed = true;
+      for (let block = line; block;) {
+        const next = nextShown(block);
+        if (next && !holdsOnlyControls(next)) {
+          return startsWithPeerOf(heading, next) || !(isNamed || isCard(next.parentElement));
+        }
+        const box = block.parentElement;
+        isNamed &&= isNamedHeader(box);
+        block = isNamedHeader(box) || holdsNothingBut(heading, line, box) ? box : null;
+      }
+      return true;
     };
     return subtitledHeadings(headings).flatMap((heading) => {
       const line = heading.nextElementSibling;

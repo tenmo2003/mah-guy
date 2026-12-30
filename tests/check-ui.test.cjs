@@ -1086,6 +1086,25 @@ describe("in a browser", browserTests, () => {
       notes.join(" "),
     );
   });
+  it("looks past the header for content, but not past a card or a heading of the same level", async () => {
+    const table = "<table><tr><td>Opening hours</td></tr></table>";
+    const line = "<p>Where and when builds are announced.</p>";
+    const error = "<p>Could not load any of the drafts.</p>";
+    const card = (content) => `<div style="border: 1px solid #767676; padding: 16px">${content}</div>`;
+    const pages = [
+      `<h2>Drafts</h2>${error}<h2>Runs</h2><p>Webhook</p>`,
+      card(`<div><h2>Notifications</h2>${line}</div><div><p>Webhook</p><h2>Runs</h2></div>`),
+      `<section><div><h2>Notifications</h2>${line}</div><p>Webhook</p></section>`,
+      card(card(`<h2>Drafts</h2>${error}`) + "<p>Webhook</p>"),
+      card(`<div><div role="heading" aria-level="2" style="font-size: 20px">Notifications</div>${line}</div>
+        <div><div role="heading" aria-level="3">Runs</div><p>Webhook</p></div>`),
+      `<style>body { border: 1px solid #767676 }</style><div><h2>Drafts</h2>${error}</div><p>Webhook</p>`,
+      card(`<header>Beta<h2>Notifications</h2>${line}</header><p>Webhook</p>`),
+    ];
+    const reports = await Promise.all(pages.map((markup) => reportOn(pageWith(table + markup), "--widths", "1440")));
+    const explained = ({ findings }) => findings.filter(({ check }) => check === "explained-heading").length;
+    assert.deepEqual(reports.map(explained), [0, 1, 1, 0, 1, 0, 1]);
+  });
   it("measures pages that forbid inline styles or animate display without breaking them", async () => {
     const faint = '<font color="#cccccc">Waiting for a free machine</font>';
     const pages = [
@@ -1130,6 +1149,19 @@ describe("in a browser", browserTests, () => {
     const wide = findings.filter(({ check, isStretched }) => check === "page-too-wide" && !isStretched);
     assert.deepEqual(wide.map(({ where }) => where.replace(/ ".*/, "")).sort(), ["<div#chart>", "<p#text>"]);
   });
+  it("sees through dividers and hidden words around a card header", async () => {
+    const table = "<table><tr><td>Opening hours</td></tr></table>";
+    const hidden = '<span style="position: absolute; width: 1px; height: 1px; overflow: hidden">Section</span>';
+    const divider = '<div style="height: 1px; background: #ccc"></div>';
+    const card = (content) => `<div style="border: 1px solid #767676; padding: 16px">${content}</div>`;
+    const pages = [
+      card(`<div><h2>Drafts</h2><p>Could not load any of the drafts.</p></div>${divider}`),
+      card(`<div><h2>Notifications</h2><p>Where and when builds are announced.</p>${hidden}</div><p>Webhook</p>`),
+    ];
+    const reports = await Promise.all(pages.map((markup) => reportOn(pageWith(table + markup), "--widths", "1440")));
+    const explained = ({ findings }) => findings.filter(({ check }) => check === "explained-heading").length;
+    assert.deepEqual(reports.map(explained), [0, 1]);
+  });
   it("still checks what is inside the content it hid to measure the page", async () => {
     const faint = '<span style="color: #ccc">Waiting for a free machine</span>';
     const pages = [
@@ -1150,6 +1182,28 @@ describe("in a browser", browserTests, () => {
     const wide = findings.find(({ check, isStretched }) => check === "page-too-wide" && !isStretched);
     assert.match(wide.where, /#chart/);
     assert.equal(wide.count, 2);
+  });
+  it("knows a card header by what it holds, whatever it is called", async () => {
+    const table = "<table><tr><td>Opening hours</td></tr></table>";
+    const line = "<p>Where and when builds are announced.</p>";
+    const error = "<p>Could not load any of the drafts.</p>";
+    const button = '<button style="height: 44px; font-size: 16px; color: #222">Add</button>';
+    const card = (content) => `<div style="border: 1px solid #767676; padding: 16px">${content}</div>`;
+    const pages = [
+      card(`<div><h2>Notifications</h2>${line}</div><div><p>Webhook</p></div>`),
+      card(`<div><div><h2>Notifications</h2>${line}</div>${button}</div><div><p>Webhook</p></div>`),
+      card(`<h2>Drafts</h2>${error}`) + card("<p>Webhook</p>"),
+      `<div><h2>Drafts</h2>${error}</div><div><h2>Runs</h2><p>Webhook</p></div>`,
+      `<section><h2>Drafts</h2>${error}</section><p>Webhook</p>`,
+      card(`<div><h2>Drafts</h2>${error}</div><div hidden>Webhook</div>`),
+      `<div><h2>Drafts</h2>${error}</div><footer><p>Terms and privacy</p></footer>`,
+      `<div><h2>Drafts</h2>${error}</div><div><h3>Runs</h3><p>Webhook</p></div>`,
+      card(`<div data-slot="card-header"><div data-slot="card-title" style="font-size: 20px">Notifications</div>${line}</div>
+        <div data-slot="card-content"><div data-slot="item-title">Webhook</div></div>`),
+    ];
+    const reports = await Promise.all(pages.map((markup) => reportOn(pageWith(table + markup), "--widths", "1440")));
+    const explained = ({ findings }) => findings.filter(({ check }) => check === "explained-heading").length;
+    assert.deepEqual(reports.map(explained), [1, 1, 0, 0, 0, 0, 0, 0, 1]);
   });
   it("photographs a tall page in readable pieces, side by side for a phone", async () => {
     const sizeOf = (file) => {
