@@ -713,6 +713,299 @@ describe("in a browser", browserTests, () => {
       ["uneven-row", "off the middle"],
     ]);
   });
+  it("finds fields that a longer label or a hint pushes out of line", async () => {
+    const field = (id, label, hint = "") => `<div><label for="${id}">${label}</label>${hint}<input id="${id}"></div>`;
+    const row = (...fields) => `<div class="row">${fields.join("")}</div>`;
+    const form = (style, ...rows) =>
+      pageWith(`<style>
+        .row { display: grid; grid-template-columns: 200px 200px; gap: 0 16px; margin-bottom: 24px }
+        label, small { display: block; font-size: 16px }
+        input { box-sizing: border-box; width: 100%; height: 44px; font-size: 16px; color: #222 }
+        ${style}</style>${rows.join("")}`);
+    const long = "Password (leave empty to keep the current one)";
+    const uneven = form(
+      "",
+      row(field("user", "Username"), field("password", long)),
+      row(
+        field("host", "Host", "<small>Name or address. The port is optional and is 22 without one</small>"),
+        field("port", "Port"),
+      ),
+    );
+    const even = form(
+      ".row > div { display: grid; grid-row: span 2; grid-template-rows: subgrid }",
+      row(field("user", "Username"), field("password", long)),
+      row(field("host", "Host"), field("port", "Port")),
+    );
+    const [bad, good] = await Promise.all([uneven, even].map((page) => reportOn(page, "--widths", "1440")));
+    assertFaults(bad.findings, [["uneven-fields", "<input#password>"]]);
+    assert.equal(bad.findings.find(({ check }) => check === "uneven-fields").count, 2);
+    assertFaults(good.findings, []);
+    assert.equal(good.findings.length, 0, "with longer text");
+  });
+  it("compares the visible boxes of fields, not the inputs inside them", async () => {
+    const page = pageWith(`<style>
+      .row { display: flex; gap: 16px } label { display: block }
+      input, .box { box-sizing: border-box; width: 200px; height: 44px; font-size: 16px; color: #222; border: 1px solid #767676 }
+      .box { display: flex; align-items: center; padding: 0 12px } .box input { height: 24px; border: 0; min-width: 0 }
+      </style><div class="row"><div><label for="name">Name</label><input id="name"></div>
+      <div><label for="price">Price</label><div class="box">EUR&nbsp;<input id="price"></div></div></div>`);
+    const { findings } = await reportOn(page, "--widths", "1440");
+    assert.deepEqual(
+      findings.filter(({ check }) => check === "uneven-fields"),
+      [],
+    );
+  });
+  it("leaves tags and buttons that repeat within a row alone", async () => {
+    const tags = (...names) =>
+      `<article><div>${names.map((name) => `<a href="#${name}">${name}</a> `).join("")}</div></article>`;
+    const slots = `<li><div>${"<button>Book</button> ".repeat(3)}</div></li>`;
+    const page = pageWith(`<style>button { height: 44px; font-size: 16px; color: #222 }</style>
+      ${tags("styles", "markup")}${tags("scripts", "styles")}${tags("styles")}<ul>${slots}${slots}</ul>`);
+    const { findings } = await reportOn(page, "--widths", "1440");
+    assert.deepEqual(
+      findings.filter(({ check }) => check === "uneven-actions"),
+      [],
+    );
+  });
+  it("tells the description in a card header from an empty state and a page that presents something", async () => {
+    const table = "<table><tr><td>Opening hours</td></tr></table>";
+    const card = `<div class="card-header"><h2>Drafts</h2><p>Articles that nobody can see yet.</p></div>${table}`;
+    const empty = `${table}<section><h2>Drafts</h2><p>Write your first draft to see it.</p>
+      <div><button style="height: 44px; font-size: 16px; color: #222">New draft</button></div></section>`;
+    const alert = `<h1>Content</h1><p role="alert">Could not load any of the pages.</p>${table}`;
+    const landing = `<h1>Harbor</h1><p>Pages and articles for every web shop.</p><div style="height: 1200px"></div>
+      <label>Name <input></label><label>Shop <input></label>`;
+    const [described, ...others] = await Promise.all(
+      [card, empty, alert, landing].map((markup) => reportOn(pageWith(markup), "--widths", "1440")),
+    );
+    const explained = ({ findings }) => findings.filter(({ check }) => check === "explained-heading").length;
+    assert.equal(explained(described), 1);
+    assert.deepEqual(others.map(explained), [0, 0, 0]);
+  });
+  it("finds an action that moves from row to row", async () => {
+    const list = (style, ...rows) => {
+      const items = rows.map(
+        ([name, ...actions]) =>
+          `<tr><td>${name}</td><td><div class="actions">${actions.map((action) => (action ? `<button>${action}</button>` : "<span></span>")).join("")}</div></td></tr>`,
+      );
+      return pageWith(`<style>
+        table { width: 700px }
+        button { height: 44px; padding: 0 12px; font-size: 16px; color: #222 }
+        .actions { ${style} }</style><table>${items.join("")}</table>`);
+    };
+    const rows = [
+      ["An", "Change role", "Deactivate"],
+      ["Binh", "Change role", "Withdraw"],
+      ["Chi", "", "Reactivate"],
+      ["Dung", "Change role", "Deactivate"],
+    ];
+    const loose = list("display: flex; gap: 8px; justify-content: end", ...rows);
+    const columns = list("display: grid; grid-template-columns: 130px 120px; gap: 8px; justify-content: end", ...rows);
+    const inline = pageWith(`<style>button { height: 44px; font-size: 16px; color: #222 }</style>
+      <ul><li>Harbor <button>Retry</button></li><li>Harbor Match <button>Retry</button></li></ul>`);
+    const [bad, ...good] = await Promise.all(
+      [loose, columns, inline].map((page) => reportOn(page, "--widths", "1440")),
+    );
+    assertFaults(bad.findings, [["uneven-actions", '"Change role" sits']]);
+    for (const { findings } of good) assertFaults(findings, []);
+  });
+  it("questions a line that explains the heading, but only on a screen people work with", async () => {
+    const heading = "<h1>Content</h1><p>Pages and articles of the web shop.</p>";
+    const table = "<table><tr><td>Opening hours</td></tr></table>";
+    const section = (line, rest = "") => `${table}<section><h2>Drafts</h2><p>${line}</p>${rest}</section>`;
+    const [list, introduction, count, explained, failed] = await Promise.all(
+      [
+        heading + table,
+        heading,
+        `<h1>Content</h1><p>There are 12 pages in the web shop.</p>${table}`,
+        section("Articles that nobody can see yet.", table),
+        section("Could not load the drafts. Try again later."),
+      ].map((markup) => reportOn(pageWith(markup), "--widths", "1440")),
+    );
+    assertFaults(list.findings, [["explained-heading", 'under the heading "Content"']]);
+    assert.equal(list.code, 0);
+    assertFaults(introduction.findings, []);
+    assertFaults(count.findings, []);
+    assertFaults(explained.findings, [["explained-heading", 'under the heading "Drafts"']]);
+    assertFaults(failed.findings, []);
+  });
+  it("measures how far a field sits below its neighbour, whatever kind of field it is", async () => {
+    const page = pageWith(`<style>
+      .row { display: grid; grid-template-columns: 200px 200px; gap: 16px; margin-bottom: 24px }
+      label, .name { display: block }
+      input, select, button { box-sizing: border-box; width: 100%; height: 44px; font-size: 16px; color: #222 }
+      .low { margin-top: 10px }</style>
+      <div class="row"><div><label for="name">Name</label><input id="name"></div>
+        <div><label for="zone">Zone</label><select id="zone" class="low"><option>Hanoi</option></select></div></div>
+      <div class="row"><div><label for="city">City</label><input id="city" class="low"></div>
+        <div><span id="role-name" class="name">Role</span>
+          <button id="role" role="combobox" aria-expanded="false" aria-labelledby="role-name">Editor</button></div></div>`);
+    const { code, findings } = await reportOn(page, "--widths", "1440", "--no-popups");
+    const uneven = findings.filter(({ check }) => check === "uneven-fields");
+    assert.deepEqual(uneven.map(({ where, detail }) => `${where} ${detail.split(",")[0]}`).sort(), [
+      '<input#city> "City" sits 10px lower than <button#role> "Role" beside it',
+      '<select#zone> "Zone" sits 10px lower than <input#name> "Name" beside it',
+    ]);
+    assert.equal(code, 1);
+  });
+  it("compares only fields that stand next to each other under their labels", async () => {
+    const field = (id, style = "") => `<div><label for="${id}">Name</label><input id="${id}" style="${style}"></div>`;
+    const pages = [
+      `<div class="row" style="gap: 600px">${field("first")}${field("second", "margin-top: 10px")}</div>`,
+      `<div class="row">${field("first")}${field("second", "margin-top: 12px; width: 20px; height: 20px").replace("<input", '<input type="checkbox"')}</div>`,
+      `<div class="row beside">${field("first")}${field("second", "height: 24px")}</div>`,
+      `<style>@keyframes drop { from, to { transform: translateY(20px) } }</style>
+        <div class="row">${field("first")}${field("second", "animation: drop 1s infinite")}</div>`,
+    ].map((markup) =>
+      pageWith(`<style>
+        .row { display: flex; gap: 16px } label { display: block }
+        input { box-sizing: border-box; width: 200px; height: 44px; font-size: 16px; color: #222 }
+        .beside > div { display: flex; align-items: center } .beside label { width: 20px; overflow-wrap: anywhere }
+        </style>${markup}`),
+    );
+    const reports = await Promise.all(pages.map((page) => reportOn(page, "--widths", "1440")));
+    const uneven = ({ findings }) => findings.filter((finding) => finding.check === "uneven-fields");
+    assert.deepEqual(reports.map(uneven), [[], [], [], []]);
+  });
+  it("still finds a button that sits off the row of fields that are uneven themselves", async () => {
+    const page = pageWith(`<style>
+      .row { display: flex; gap: 16px } label { display: block }
+      input, button { box-sizing: border-box; height: 44px; font-size: 16px; color: #222 }</style>
+      <div class="row"><div><label for="user">User</label><input id="user"></div>
+      <div><label for="host">Host</label><input id="host" style="margin-top: 10px"></div><button style="margin-top: 36px">Connect</button></div>`);
+    const { findings } = await reportOn(page, "--widths", "1440");
+    assertFaults(findings, [
+      ["uneven-fields", "<input#host>"],
+      ["uneven-row", 'off the middle of <button> "Connect"'],
+    ]);
+  });
+  it("finds fields that only longer labels push out of line", async () => {
+    const page = pageWith(`<style>
+      .row { display: grid; grid-template-columns: 160px 160px; gap: 16px } label { display: block }
+      input { box-sizing: border-box; width: 100%; height: 44px; font-size: 16px; color: #222 }</style>
+      <div class="row"><div><label for="name">Name</label><input id="name"></div>
+      <div><label for="contact">Contact address</label><input id="contact"></div></div>`);
+    const { findings } = await reportOn(page, "--widths", "1440");
+    assertFaults(findings, []);
+    assert.deepEqual(
+      findings.map(({ check, isStretched }) => [check, isStretched]),
+      [["uneven-fields", true]],
+    );
+  });
+  it("names the one row whose action is out of place, in any kind of list", async () => {
+    const button = (row, name) => `<button id="${name.toLowerCase()}-${row}">${name}</button>`;
+    const actions = (row, names) => `<div class="actions">${names.map((name) => button(row, name)).join("")}</div>`;
+    const rows = [["Delete"], ["Edit", "Delete"], ["Edit", "Delete"]];
+    const pageOf = (open, close) =>
+      pageWith(`<style>.actions { display: flex; gap: 8px } button { height: 44px; font-size: 16px; color: #222 }</style>
+        <div>${rows.map((names, row) => `${open}<p>Run ${row}</p>${actions(row, names)}${close}`).join("")}</div>`);
+    const pages = [
+      ["<li>", "</li>"],
+      ["<article>", "</article>"],
+      ['<div role="listitem">', "</div>"],
+    ].map(([open, close]) => pageOf(open, close));
+    const reports = await Promise.all(pages.map((page) => reportOn(page, "--widths", "1440")));
+    for (const { code, findings } of reports) {
+      assertFaults(findings, [["uneven-actions", '<button#delete-0> "Delete"']]);
+      assert.equal(code, 1);
+    }
+  });
+  it("compares an action only with the same action of rows on the same level", async () => {
+    const styles = `<style>
+      ul { margin: 0; padding: 0; width: 600px; list-style: none } .actions { display: flex; gap: 8px; justify-content: end }
+      button { height: 44px; font-size: 16px; color: #222 }</style>`;
+    const actions = (...names) =>
+      `<div class="actions">${names.map((name) => `<button>${name}</button>`).join("")}</div>`;
+    const pages = [
+      `<ul>${["Harbor", "Harbor Match"].map((name) => `<li><p><button>Pin</button> ${name} <button>Retry</button></p></li>`).join("")}</ul>`,
+      `<ul><li>Harbor ${actions("Edit")}</li>
+        <li>Match ${actions("Archive")}<ul><li>Level one ${actions("Edit", "Withdraw")}</li></ul></li></ul>`,
+    ].map((markup) => pageWith(styles + markup));
+    const reports = await Promise.all(pages.map((page) => reportOn(page, "--widths", "1440")));
+    const uneven = ({ findings }) => findings.filter((finding) => finding.check === "uneven-actions");
+    assert.deepEqual(reports.map(uneven), [[], []]);
+  });
+  it("questions explanations on forms too, and leaves the titles of items and dialogs alone", async () => {
+    const line = "<p>Pages and articles of the web shop.</p>";
+    const table = "<table><tr><td>Opening hours</td></tr></table>";
+    const fields = (count) => "<label>Name <input></label> ".repeat(count);
+    const items = `${table}<ul><li><h2>Harbor</h2>${line}<p>Open</p></li></ul>
+      <div><h2><a href="#harbor">Harbor</a></h2>${line}<p>Open</p></div>`;
+    const dialog = `${table}<button onclick="dialog.showModal()">Invite</button>
+      <dialog id="dialog" aria-label="Invite"><h2>Invite</h2>${line}${fields(2)}<button>Send</button></dialog>`;
+    const explained = async (markup, ...args) => {
+      const { findings } = await reportOn(pageWith(markup), "--widths", "1440", ...args);
+      return findings.filter(({ check }) => check === "explained-heading").length;
+    };
+    const counts = await Promise.all([
+      explained(`<h1>Content</h1>${line}${fields(2)}`),
+      explained(`${table}<div><h1>Content</h1>${line}</div>`),
+      explained(`<h1>Content</h1>${line}${fields(1)}`),
+      explained(items),
+      explained(dialog, "--state", "click Invite"),
+    ]);
+    assert.deepEqual(counts, [1, 1, 0, 0, 0]);
+  });
+  it("finds uneven underlined fields inside one bordered bar", async () => {
+    const page = pageWith(`<style>
+      .bar { display: flex; gap: 16px; width: 432px; border: 1px solid #767676 } label { display: block }
+      input { box-sizing: border-box; width: 200px; height: 36px; border: 0; border-bottom: 1px solid #767676;
+        font-size: 16px; color: #222; background: none }</style>
+      <div class="bar"><div><label for="user">User</label><input id="user"></div>
+      <div><label for="host">Host</label><input id="host" style="margin-top: 6px"></div></div>`);
+    const { findings } = await reportOn(page, "--widths", "1440");
+    assert.deepEqual(
+      findings.filter(({ check }) => check === "uneven-fields").map(({ where }) => where),
+      ['<input#host> "Host"'],
+    );
+  });
+  it("questions a line above a chart, but not the one that tells what to type in a field", async () => {
+    const table = "<table><tr><td>Opening hours</td></tr></table>";
+    const section = (rest) =>
+      `${table}<section><h2>Drafts</h2><p>Articles that nobody can see yet.</p>${rest}</section>`;
+    const reports = await Promise.all(
+      ['<canvas width="300" height="80"></canvas>', '<input aria-label="Draft name">'].map((rest) =>
+        reportOn(pageWith(section(rest)), "--widths", "1440"),
+      ),
+    );
+    const explained = ({ findings }) => findings.filter(({ check }) => check === "explained-heading").length;
+    assert.deepEqual(reports.map(explained), [1, 0]);
+  });
+  it("questions a line that explains the heading inside a web component", async () => {
+    const page = pageWith(`<table><tr><td>Opening hours</td></tr></table><div id="host"></div><script>
+      host.attachShadow({ mode: "open" }).innerHTML =
+        "<h1>Content</h1><p>Pages and articles of the web shop.</p>";</script>`);
+    const { findings } = await reportOn(page, "--widths", "1440");
+    assertFaults(findings, [["explained-heading", 'under the heading "Content"']]);
+  });
+  it("lines up a plain field with a tall box that has a toolbar", async () => {
+    const page = pageWith(`<style>
+      .row { display: grid; grid-template-columns: 300px 300px; gap: 16px } label { display: block }
+      input { box-sizing: border-box; width: 100%; height: 44px; font-size: 16px; color: #222; border: 1px solid #767676 }
+      .editor { border: 1px solid #767676 } .toolbar { height: 40px }
+      textarea { box-sizing: border-box; width: 100%; height: 120px; border: 0; font-size: 16px }</style>
+      <div class="row"><div><label for="title">Title</label><input id="title"></div>
+      <div><label for="body">Body</label><div class="editor"><div class="toolbar"></div><textarea id="body"></textarea></div></div></div>`);
+    const { findings } = await reportOn(page, "--widths", "1440");
+    assert.deepEqual(
+      findings.filter(({ check }) => check === "uneven-fields"),
+      [],
+    );
+  });
+  it("ignores uneven fields and actions in a closed panel", async () => {
+    const row = (name) => `<li><div class="actions"><button>Edit</button><button>${name}</button></div></li>`;
+    const page = pageWith(`<style>
+      .closed { height: 0; overflow: hidden } .row, .actions { display: flex; gap: 16px; justify-content: end }
+      label { display: block } input, button { height: 44px; font-size: 16px; color: #222 }</style><div class="closed">
+      <div class="row"><div><label for="user">User</label><input id="user"></div>
+      <div><label for="host">Host</label><input id="host" style="margin-top: 10px"></div></div>
+      <ul>${row("Withdraw")}${row("Deactivate the account")}</ul></div>`);
+    const { findings } = await reportOn(page, "--widths", "1440");
+    assert.deepEqual(
+      findings.filter(({ check }) => check.startsWith("uneven-")),
+      [],
+    );
+  });
   it("photographs a tall page in readable pieces, side by side for a phone", async () => {
     const sizeOf = (file) => {
       const png = fs.readFileSync(file);

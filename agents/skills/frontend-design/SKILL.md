@@ -1,7 +1,7 @@
 ---
 name: frontend-design
 description: Guidance for distinctive, intentional visual design when building new UI or reshaping an existing one. Helps with aesthetic direction, typography, and making choices that don't read as templated defaults.
-license: Complete terms in LICENSE.txt
+license: Complete terms in LICENSE.txt. Modified from anthropics/skills.
 ---
 
 # Frontend Design
@@ -57,6 +57,23 @@ When writing the code, be careful of structuring your CSS selector specificities
 ## Restraint and self-critique
 
 Spend your boldness in one place. Let one element be the memorable thing, keep everything around it quiet and disciplined, and cut any decoration that does not serve the brief. Build to a quality floor without announcing it: responsive down to mobile, visible keyboard focus, reduced motion respected, visually accessible, harmonious color palettes. Critique your own work as you build, taking screenshots to review if your environment supports it — a picture is worth 1000 tokens. Consider Chanel's advice: before leaving the house, take a look in the mirror and remove one accessory. Human creatives have memory and always try to do something new, so if you have a space to quickly jot down notes about what you've tried, it can help you in future passes.
+
+## Forms, lists and headings on working screens
+
+These three faults come back in almost every generated screen. Plan for them before writing the markup.
+
+**Fields in one row share one line.** Labels stay short enough for one line at every width: "Password", not "Password (leave empty to keep current)". Hints and errors go below the field. Let the columns share their rows (label, control, hint) with `subgrid`, so that a label that wraps anyway moves its neighbours along with it. A button beside a field has the same height and sits in the row of the field, not of the label.
+
+**The same action sits in the same place in every row.** Do not right-align a loose group of buttons in each table row: "Withdraw" is narrower than "Deactivate", so everything beside it shifts. Give each action its own column, as wide as the longest label that can appear there, and leave the column empty where the action does not apply. With three or more actions in a row, keep the main one and put the rest in a menu.
+
+**A heading stands alone.** Do not write a line under a heading that says what the page is: "Pages and articles of the web shop." under "Content" tells its users nothing. The same goes for sections, cards, dialogs and fields. Delete the line and ask whether anyone would get stuck. Only if they would, put it behind a small "?" button right after the heading or label:
+- It is a real `<button>`, at least 24px in both directions, named for what it explains ("About roles").
+- The text shows on hover, on keyboard focus and on tap, and Escape hides it.
+- It opens above the page's layers (`popover` or the project's tooltip), so no table or card cuts it off.
+
+What people must know before they act stays visible: consequences that cannot be undone, required formats, errors, and what to do on an empty screen.
+
+If the `check-ui` skill is available, run it on the finished screen. It measures the fields and the buttons, and asks about lines under page and section headings. Lines in dialogs and under field labels it leaves to you.
 
 ## More on writing in design
 

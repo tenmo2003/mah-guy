@@ -120,6 +120,33 @@
     });
   }
 
+  function checkExplanations() {
+    const elements = shownElements();
+    const onFirstScreen = elements.filter((element) => boxOf(element).top + scrollY < innerHeight);
+    const fields = onFirstScreen.filter((element) => element.matches("input:not([type=hidden]),select,textarea"));
+    const isWorkScreen = fields.length >= 2 || onFirstScreen.some((element) => element.matches("table,[role=grid]"));
+    if (!isWorkScreen || ui.openLayer()) return [];
+    const isTitleOfItem = (heading) =>
+      heading.closest(ui.REPEATED) || heading.closest("a") || heading.querySelector("a");
+    const headings = elements.filter(
+      (element) => element.matches(HEADINGS) && wordsIn(element) && !isTitleOfItem(element),
+    );
+    const isLiveMessage = (line) => line.matches("[role=alert],[role=status],[aria-live],[aria-busy]");
+    const holdsOnlyControls = (element) =>
+      element.matches(ui.CONTROLS) ||
+      (wordsIn(element) && wordsIn(element) === controls(element).map(wordsIn).join("\n"));
+    const isWholeSection = (heading, line) => {
+      const header = line.parentElement?.matches("header,[class*=header i],[data-slot*=header]") && line.parentElement;
+      const next = line.nextElementSibling ?? (header && header.nextElementSibling);
+      return !heading.matches("h1") && (!next || holdsOnlyControls(next));
+    };
+    return subtitledHeadings(headings).flatMap((heading) => {
+      const line = heading.nextElementSibling;
+      if (isLiveMessage(line) || isWholeSection(heading, line)) return [];
+      return ui.finding("explained-heading", line, `stands under the heading "${nameOf(heading)}"`);
+    });
+  }
+
   function accentedWords(headings) {
     return headings.filter((heading) => {
       const part = heading.querySelector("span,em,strong,i,b,mark");
@@ -279,5 +306,5 @@
     return { habits: habits(elements, runs), scales: scales(elements, runs) };
   }
 
-  Object.assign(ui, { checkLook });
+  Object.assign(ui, { checkExplanations, checkLook });
 })();

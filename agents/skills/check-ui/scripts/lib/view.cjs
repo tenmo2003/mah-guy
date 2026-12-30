@@ -16,6 +16,7 @@ const { StepError, runSteps } = require("./steps.cjs");
 const PAGE_SCRIPTS = [
   "elements",
   "layout",
+  "alignment",
   "collisions",
   "fonts",
   "legibility",
@@ -38,6 +39,7 @@ const GIVES_WAY_TO_LONGER_TEXT = new Set([
   "text-spills-out",
   "text-truncated",
   "uneven-row",
+  "uneven-fields",
 ]);
 const MAX_SHIFT = 0.1;
 
@@ -132,6 +134,7 @@ async function checkView(browser, { url, state, width, isDark, isWidest, isNarro
     const { shots, isCutShort } = await capture(browser, page, { fileBase, width, height, isLayerOpen });
 
     findings.push(...(await ask("checkLayout")), ...(await ask("checkLegibility")), ...(await ask("checkLeftovers")));
+    findings.push(...(await ask("checkExplanations")));
     findings.push(...(await unnamedControls(page)), ...(await missingLetters(page)));
     const look = isFirstState && isWidest && !isDark ? await ask("checkLook") : null;
     if (isWidest || isNarrowest) findings.push(...(await walkWithTab(page)));

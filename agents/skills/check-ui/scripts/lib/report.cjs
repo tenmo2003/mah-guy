@@ -50,6 +50,16 @@ const CHECKS = {
     "Controls in one row do not line up",
     "Same size for all of them, in one flex row with align-items:center.",
   ],
+  "uneven-fields": [
+    FIX,
+    "Fields next to each other start at different heights",
+    "Keep labels to one line with the hint below the field, and share the rows between columns with subgrid.",
+  ],
+  "uneven-actions": [
+    FIX,
+    "The same button moves from row to row",
+    "Give each action a column of its own, as wide as its longest label, and leave it empty where it does not apply.",
+  ],
   "broken-value": [
     FIX,
     "A broken value on the screen",
@@ -121,6 +131,11 @@ const CHECKS = {
     "Merge or drop columns until the ones people need fit. On a phone, stack each row.",
   ],
   "long-lines": [JUDGE, "Lines too long to read", "Give text people read its own column of about 70 characters."],
+  "explained-heading": [
+    JUDGE,
+    "A line that explains the heading",
+    "Delete it. If people would be lost without it, move it into a ? button beside the heading.",
+  ],
   "raw-data": [
     JUDGE,
     "Machine data on the screen",

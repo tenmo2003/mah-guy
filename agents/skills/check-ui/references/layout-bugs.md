@@ -15,6 +15,27 @@ Repair the cause. `overflow: hidden` on the page, a larger `z-index` or a fixed 
 | Text is cut at the bottom | A fixed `height` | `min-height`, and let the box grow |
 | A button changes its width between "Save" and "Saving" | The width follows the text | Put both labels in one grid cell and hide one with `visibility: hidden` |
 
+## Things that should line up
+
+| You see | Cause | Repair |
+| --- | --- | --- |
+| Two fields side by side, one lower than the other | A label wraps, or only one field has a hint above it | Short label, hint below the field, and rows shared by all columns (below) |
+| The same button starts at another place in every row | Each row lays out its own buttons, and "Withdraw" is not as wide as "Deactivate" | One column per action (below) |
+| A button is higher or lower than the field beside it | Different heights, or centred on field and label together | Same height, and put the button in the row of the field |
+
+`align-items: end` alone is no repair for fields: the next hint or error message below one of them moves it again.
+
+```css
+.form         { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 1rem; }
+.field        { display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: .25rem; margin-bottom: 1rem; }
+.field label  { align-self: end; }
+
+.row-actions  { display: grid; grid-template-columns: 8rem 7.5rem; gap: .5rem; justify-content: end; }
+.row-actions > .second { grid-column: 2; }
+```
+
+The three rows of a field are label, control, and hint or error. The columns of `.row-actions` are as wide as the longest label that can appear in them, so measure the translations too. An action that is missing in a row leaves its column empty.
+
 ## A page that fills the window
 
 One element has a real height, and every box between it and the part that scrolls can shrink:

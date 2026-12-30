@@ -337,6 +337,7 @@
       ...hiddenSideways(),
       ...longLines(runs),
       ...actionOutOfSight(),
+      ...ui.checkAlignment(runs),
       ...ui.checkCollisions(runs, { skipHitTests }),
     ];
   }
