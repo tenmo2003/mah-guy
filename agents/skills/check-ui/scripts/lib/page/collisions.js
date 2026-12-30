@@ -170,7 +170,8 @@
     return ancestor && levelsTo(ancestor, a.element) <= 4 && levelsTo(ancestor, b.element) <= 4;
   }
 
-  function unevenRows() {
+  function unevenRows(runs) {
+    const reported = ui.unevenFields(runs).map((pair) => pair.map(({ element }) => element));
     const isBoxed = (element) => {
       const sides = paintedSides(element);
       return sides.left && sides.right;
@@ -194,6 +195,7 @@
       });
       if (!next || next.box.left - item.box.right > 160 || !areNeighbours(item, next)) continue;
       if (stackingRoot(item.element) !== stackingRoot(next.element)) continue;
+      if (reported.some((pair) => pair.includes(item.element) && pair.includes(next.element))) continue;
       const heights = Math.abs(item.box.height - next.box.height);
       const centres = Math.abs(item.box.top + item.box.height / 2 - (next.box.top + next.box.height / 2));
       const bothBoxed = item.isBoxed && next.isBoxed;
@@ -229,7 +231,7 @@
       ...overlappingContent(runs),
       ...collidingChartLabels(),
       ...iconsOnFieldText(),
-      ...unevenRows(),
+      ...unevenRows(runs),
       ...popupOverTrigger(),
       ...(skipHitTests ? [] : coveredContent(runs)),
     ];

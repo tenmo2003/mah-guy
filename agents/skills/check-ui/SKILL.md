@@ -1,6 +1,6 @@
 ---
 name: check-ui
-description: Opens a web page in a real browser and finds UI bugs - cut-off or overlapping text, sideways scrolling, unreachable or dead buttons, layout jumps, faint text, small tap targets, lost keyboard focus. Use after building or changing a page, dialog, form or component, before saying it is done, and when the user reports a layout, responsive, dark mode or keyboard bug. Works on any address, HTML file or build folder. It finds bugs only and says nothing about whether a design looks good.
+description: Opens a web page in a real browser and finds UI bugs - cut-off or overlapping text, misaligned fields and buttons, sideways scrolling, unreachable or dead buttons, layout jumps, faint text, small tap targets, lost keyboard focus. Use after building or changing a page, dialog, form or component, before saying it is done, and when the user reports a layout, responsive, dark mode or keyboard bug. Works on any address, HTML file or build folder. It finds bugs only and says nothing about whether a design looks good.
 ---
 
 # Check a page in a real browser
