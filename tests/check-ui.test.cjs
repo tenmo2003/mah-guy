@@ -1006,6 +1006,205 @@ describe("in a browser", browserTests, () => {
       [],
     );
   });
+  it("names what makes the page too wide, each cause with its own width", async () => {
+    const label =
+      '<span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0)">Actions</span>';
+    const table = (style) => `<div id="scroller" style="overflow-x: auto; ${style}"><table><tr>
+      <th style="min-width: 600px">Store</th><th style="min-width: 80px">${label}</th></tr></table></div>`;
+    const tabs = `<nav style="display: flex">${["Builds", "Products", "Review", "Access"].map((name) => `<b style="flex: 0 0 110px">${name}</b>`).join("")}</nav>`;
+    const toasts =
+      '<div id="toasts" style="position: fixed; left: 12px; right: 12px; bottom: 12px; height: 10px"></div>';
+    const box = '<div id="box" style="width: 700px"><p>Builds that wait</p><p>Builds that run</p></div>';
+    const [both, held, boxed] = await Promise.all(
+      [table("") + tabs + toasts, table("position: relative") + toasts, box + toasts].map((markup) =>
+        reportOn(pageWith(markup), "--widths", "390"),
+      ),
+    );
+    const causes = ({ findings }) =>
+      findings
+        .filter(({ check, isStretched }) => check === "page-too-wide" && !isStretched)
+        .map(({ where, detail }) => `${where} ${detail}`);
+    assert.equal(causes(both).length, 2);
+    assert.match(causes(both).join("\n"), /<span> "Actions" .*positioned past <div#scroller>.*position:relative/);
+    assert.match(causes(both).join("\n"), /<b> "Access" the page is 66px wider/);
+    assert.deepEqual(causes(held), []);
+    assert.deepEqual(causes(boxed), [
+      '<div#box> "Builds that wait Builds that run" the page is 326px wider than the screen because of this',
+    ]);
+  });
+  it("leaves the page as it was after measuring its width", async () => {
+    const style = "width: 900px; height: 60px; overflow: auto; color: #222; scroll-behavior: smooth";
+    const page =
+      pageWith(`<style>#plain { width: 800px } #faded { animation: fade 60s } #wheel { width: 700px; animation: fade 2s infinite }
+      @keyframes fade { from { opacity: 0.9 } }</style>
+      <div id="wide" style="${style}"><p id="inner" style="height: 400px; width: 1200px">Two runs</p></div>
+      <p id="plain">Three runs</p><p id="faded">Four runs</p><p id="wheel">Five runs</p><script>
+      wide.scrollTo({ top: 50, behavior: "instant" });
+      Element.prototype.scrollIntoView = () => {};
+      addEventListener("keydown", () => {
+        if (wide.scrollTop !== 50) alert("scrolled away");
+        if (wide.getAttribute("style") !== "${style}" || plain.getAttribute("style")) alert("style changed");
+        if (getComputedStyle(inner).display !== "block") alert("still hidden");
+        if (faded.getAnimations()[0]?.playState !== "running") alert("animation cut short");
+      }, { once: true });</script>`);
+    const { findings } = await reportOn(page, "--widths", "390");
+    assert.ok(findings.some(({ check, where }) => check === "page-too-wide" && where.includes("#wide")));
+    assert.deepEqual(
+      findings.filter(({ check }) => check === "native-dialog").map(({ detail }) => detail),
+      [],
+    );
+  });
+  it("blames only the element that makes the page too wide, once for alike neighbours", async () => {
+    const pages = [
+      '<div id="outer" style="width: 600px"><div id="chart" style="width: 900px">Runs</div></div>',
+      '<div id="scroller" style="width: 900px; overflow: auto"><div id="chart" style="width: 1200px">Runs</div></div>',
+      `<div style="display: grid; grid-template-columns: max-content"><p id="follows">Runs</p>
+        <div id="chart" style="width: 700px; height: 10px"></div><p id="follows-too">Runs</p></div>`,
+      '<style>#chart { display: block !important; width: 900px }</style><div id="chart">Runs</div>',
+      `<nav style="display: flex">${["Builds", "Products", "Review", "Access", "Drafts", "Hours"].map((name) => `<b style="flex: 0 0 110px">${name}</b>`).join("")}</nav>`,
+    ];
+    const reports = await Promise.all(pages.map((markup) => reportOn(pageWith(markup), "--widths", "390")));
+    const wide = reports.map(({ findings }) =>
+      findings.filter(({ check, isStretched }) => check === "page-too-wide" && !isStretched),
+    );
+    assert.deepEqual(
+      wide.map((found) => found.map(({ where, count }) => `${where.replace(/ ".*/, "")} x${count}`)),
+      [["<div#chart> x1"], ["<div#chart> x1"], ["<div#chart> x1"], ["<div#chart> x1"], ["<b> x1"]],
+    );
+    assert.doesNotMatch(wide[1][0].detail, /position:relative/);
+  });
+  it("says so when it runs out of time to look for what makes the page too wide", async () => {
+    const { notes } = await reportOn(
+      pageWith(
+        `<div style="width: 900px">Runs</div><script>let now = 0; performance.now = () => (now += 4000);</script>`,
+      ),
+      "--widths",
+      "390",
+    );
+    assert.ok(
+      notes.some((note) => /not everything that makes it too wide was looked for/.test(note)),
+      notes.join(" "),
+    );
+  });
+  it("looks past the header for content, but not past a card or a heading of the same level", async () => {
+    const table = "<table><tr><td>Opening hours</td></tr></table>";
+    const line = "<p>Where and when builds are announced.</p>";
+    const error = "<p>Could not load any of the drafts.</p>";
+    const card = (content) => `<div style="border: 1px solid #767676; padding: 16px">${content}</div>`;
+    const pages = [
+      `<h2>Drafts</h2>${error}<h2>Runs</h2><p>Webhook</p>`,
+      card(`<div><h2>Notifications</h2>${line}</div><div><p>Webhook</p><h2>Runs</h2></div>`),
+      `<section><div><h2>Notifications</h2>${line}</div><p>Webhook</p></section>`,
+      card(card(`<h2>Drafts</h2>${error}`) + "<p>Webhook</p>"),
+      card(`<div><div role="heading" aria-level="2" style="font-size: 20px">Notifications</div>${line}</div>
+        <div><div role="heading" aria-level="3">Runs</div><p>Webhook</p></div>`),
+      `<style>body { border: 1px solid #767676 }</style><div><h2>Drafts</h2>${error}</div><p>Webhook</p>`,
+      card(`<header>Beta<h2>Notifications</h2>${line}</header><p>Webhook</p>`),
+    ];
+    const reports = await Promise.all(pages.map((markup) => reportOn(pageWith(table + markup), "--widths", "1440")));
+    const explained = ({ findings }) => findings.filter(({ check }) => check === "explained-heading").length;
+    assert.deepEqual(reports.map(explained), [0, 1, 1, 0, 1, 0, 1]);
+  });
+  it("measures pages that forbid inline styles or animate display without breaking them", async () => {
+    const faint = '<font color="#cccccc">Waiting for a free machine</font>';
+    const pages = [
+      `<meta http-equiv="Content-Security-Policy" content="style-src 'self'">
+        <div id="wide">${faint}</div><script>wide.style.width = "900px"</script>`,
+      `<style>#wide { width: 900px; transition: display 0.3s allow-discrete }</style><div id="wide">${faint}</div>`,
+      `<style>#wide { width: 900px; animation: leave 0.3s 60s both } @keyframes leave { to { opacity: 0 } }</style>
+        <div id="wide">${faint}</div>`,
+      `<div style="transform: translateX(0)"><div id="wide" style="position: fixed; left: 0; width: 900px">${faint}</div></div>`,
+    ];
+    const reports = await Promise.all(pages.map((markup) => reportOn(pageWith(markup), "--widths", "390")));
+    const seen = reports.map(({ findings, notes }) => {
+      const own = findings.filter(({ isStretched }) => !isStretched);
+      return {
+        cause: own.find(({ check }) => check === "page-too-wide")?.where.replace(/ ".*/, ""),
+        checks: own.map(({ check }) => check).sort(),
+        isCutShort: notes.some((note) => /too wide was looked for/.test(note)),
+      };
+    });
+    const both = ["low-contrast", "page-too-wide"];
+    assert.deepEqual(
+      seen,
+      [both, both, ["page-too-wide"], both].map((checks) => ({ cause: "<div#wide>", checks, isCutShort: false })),
+    );
+  });
+  it("puts a paused animation back where it was", async () => {
+    const page = pageWith(`<style>@keyframes enter { from { opacity: 0.5 } }
+      #wide { width: 900px; height: 20px; animation: enter 1s paused both }</style><div id="wide"></div><script>
+      Element.prototype.scrollIntoView = () => {};
+      addEventListener("keydown", () => {
+        const [enter] = wide.getAnimations();
+        if (enter?.playState !== "paused" || getComputedStyle(wide).opacity !== "0.5") alert("animation moved on");
+      }, { once: true });</script>`);
+    const { findings } = await reportOn(page, "--widths", "390");
+    assert.ok(findings.some(({ check }) => check === "page-too-wide"));
+    assert.ok(!findings.some(({ check }) => check === "native-dialog"));
+  });
+  it("names text that runs off the page, and the narrower block beside it", async () => {
+    const page = pageWith(`<p id="text" style="white-space: nowrap">${"Builds that wait for a machine ".repeat(6)}</p>
+      <div id="chart" style="width: 700px; height: 20px"></div>`);
+    const { findings } = await reportOn(page, "--widths", "390");
+    const wide = findings.filter(({ check, isStretched }) => check === "page-too-wide" && !isStretched);
+    assert.deepEqual(wide.map(({ where }) => where.replace(/ ".*/, "")).sort(), ["<div#chart>", "<p#text>"]);
+  });
+  it("sees through dividers and hidden words around a card header", async () => {
+    const table = "<table><tr><td>Opening hours</td></tr></table>";
+    const hidden = '<span style="position: absolute; width: 1px; height: 1px; overflow: hidden">Section</span>';
+    const divider = '<div style="height: 1px; background: #ccc"></div>';
+    const card = (content) => `<div style="border: 1px solid #767676; padding: 16px">${content}</div>`;
+    const pages = [
+      card(`<div><h2>Drafts</h2><p>Could not load any of the drafts.</p></div>${divider}`),
+      card(`<div><h2>Notifications</h2><p>Where and when builds are announced.</p>${hidden}</div><p>Webhook</p>`),
+    ];
+    const reports = await Promise.all(pages.map((markup) => reportOn(pageWith(table + markup), "--widths", "1440")));
+    const explained = ({ findings }) => findings.filter(({ check }) => check === "explained-heading").length;
+    assert.deepEqual(reports.map(explained), [0, 1]);
+  });
+  it("still checks what is inside the content it hid to measure the page", async () => {
+    const faint = '<span style="color: #ccc">Waiting for a free machine</span>';
+    const pages = [
+      `<table style="display: block; width: 900px"><tr><td>${faint}</td></tr></table>`,
+      `<style>@keyframes enter { from { opacity: 0 } } .enter { animation: enter 0.6s both; width: 900px }</style>
+        <div class="enter">${faint}</div>`,
+    ];
+    const reports = await Promise.all(pages.map((markup) => reportOn(pageWith(markup), "--widths", "390")));
+    for (const { findings } of reports) {
+      const checks = findings.filter(({ isStretched }) => !isStretched).map(({ check }) => check);
+      assert.ok(checks.includes("page-too-wide") && checks.includes("low-contrast"), checks.join(" "));
+    }
+  });
+  it("names two unrelated blocks that are both too wide", async () => {
+    const page = pageWith(`<div id="chart" style="width: 900px; height: 20px"></div><p>Two runs</p>
+      <div id="map" style="width: 700px; height: 20px"></div>`);
+    const { findings } = await reportOn(page, "--widths", "390");
+    const wide = findings.find(({ check, isStretched }) => check === "page-too-wide" && !isStretched);
+    assert.match(wide.where, /#chart/);
+    assert.equal(wide.count, 2);
+  });
+  it("knows a card header by what it holds, whatever it is called", async () => {
+    const table = "<table><tr><td>Opening hours</td></tr></table>";
+    const line = "<p>Where and when builds are announced.</p>";
+    const error = "<p>Could not load any of the drafts.</p>";
+    const button = '<button style="height: 44px; font-size: 16px; color: #222">Add</button>';
+    const card = (content) => `<div style="border: 1px solid #767676; padding: 16px">${content}</div>`;
+    const pages = [
+      card(`<div><h2>Notifications</h2>${line}</div><div><p>Webhook</p></div>`),
+      card(`<div><div><h2>Notifications</h2>${line}</div>${button}</div><div><p>Webhook</p></div>`),
+      card(`<h2>Drafts</h2>${error}`) + card("<p>Webhook</p>"),
+      `<div><h2>Drafts</h2>${error}</div><div><h2>Runs</h2><p>Webhook</p></div>`,
+      `<section><h2>Drafts</h2>${error}</section><p>Webhook</p>`,
+      card(`<div><h2>Drafts</h2>${error}</div><div hidden>Webhook</div>`),
+      `<div><h2>Drafts</h2>${error}</div><footer><p>Terms and privacy</p></footer>`,
+      `<div><h2>Drafts</h2>${error}</div><div><h3>Runs</h3><p>Webhook</p></div>`,
+      card(`<div data-slot="card-header"><div data-slot="card-title" style="font-size: 20px">Notifications</div>${line}</div>
+        <div data-slot="card-content"><div data-slot="item-title">Webhook</div></div>`),
+    ];
+    const reports = await Promise.all(pages.map((markup) => reportOn(pageWith(table + markup), "--widths", "1440")));
+    const explained = ({ findings }) => findings.filter(({ check }) => check === "explained-heading").length;
+    assert.deepEqual(reports.map(explained), [1, 1, 0, 0, 0, 0, 0, 0, 1]);
+  });
   it("photographs a tall page in readable pieces, side by side for a phone", async () => {
     const sizeOf = (file) => {
       const png = fs.readFileSync(file);

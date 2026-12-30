@@ -10,6 +10,7 @@ Repair the cause. `overflow: hidden` on the page, a larger `z-index` or a fixed 
 | A path, address or id runs out of its box | It has no place to break | `overflow-wrap: anywhere` on that element |
 | Icon or avatar is squashed | It may shrink | `flex-shrink: 0` |
 | The page scrolls sideways | `100vw` counts the scrollbar; or one element is wider than the page | `width: 100%`; find the element and repair it, do not hide it |
+| The page scrolls sideways although the table has its own scroll box | A label for screen readers in the table has `position: absolute`, so the scroll box does not hold it | `position: relative` on the scroll box |
 | Columns of a table are out of sight | Too many columns, or `nowrap` on all of them | Merge or drop columns, let one text column wrap, stack the rows on a phone |
 | An input will not get narrower | Inputs have a width of their own | `width: 100%; min-width: 0` |
 | Text is cut at the bottom | A fixed `height` | `min-height`, and let the box grow |

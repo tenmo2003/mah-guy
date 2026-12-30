@@ -4,6 +4,8 @@
   const { shownElements, styleOf } = ui;
   const SLACK = 2;
   const LONGEST_LINE = 100;
+  const MAX_WIDTH_TIME = 3000;
+  const MAX_WIDTH_SUSPECTS = 20;
   const isScrollable = (overflow) => overflow === "auto" || overflow === "scroll";
   const round = Math.round;
 
@@ -39,22 +41,176 @@
 
   const isLocked = (axis) => /hidden|clip/.test(styleOf(ui.pageScroller())[`overflow${axis}`]);
 
+  function hideForMeasuring(element) {
+    const attribute = element.getAttribute("style");
+    const declared = element.style.cssText;
+    element.style.setProperty("transition", "none", "important");
+    element.style.setProperty("display", "none", "important");
+    return () => {
+      if (attribute === null) element.removeAttribute("style");
+      else element.setAttribute("style", attribute);
+      // NOTE: a content security policy may ignore the attribute, but never what a script declares.
+      if (element.style.cssText !== declared) element.style.cssText = declared;
+    };
+  }
+
+  function rememberScrolling() {
+    const scrolled = [document.scrollingElement, ...ui.elementsIn(document.body)]
+      .map((element) => ({ element, left: element.scrollLeft, top: element.scrollTop }))
+      .filter(({ left, top }) => left !== 0 || top !== 0);
+    return () => scrolled.forEach(({ element, left, top }) => element.scrollTo({ left, top, behavior: "instant" }));
+  }
+
+  /** Content that was taken away and put back plays its animations again from the start. */
+  function rememberAnimations() {
+    const keyOf = ({ effect, animationName }) => [effect?.target, effect?.pseudoElement, animationName];
+    const isSame = (a, b) => keyOf(a).every((part, index) => part === keyOf(b)[index]);
+    const known = document
+      .getAnimations()
+      .map((animation) => ({ animation, time: animation.currentTime, isPaused: animation.playState === "paused" }));
+    return () => {
+      for (const animation of document.getAnimations()) {
+        if (known.some((before) => before.animation === animation)) continue;
+        const before = known.find((other) => isSame(other.animation, animation));
+        if (before) {
+          if (before.time !== null) animation.currentTime = before.time;
+          if (before.isPaused) animation.pause();
+        } else if (Number.isFinite(animation.effect?.getComputedTiming().endTime)) animation.finish();
+      }
+    };
+  }
+
+  function scrollBoxLeftBehind(element) {
+    const clips = new Set(clippers(element).map(({ box }) => box));
+    return [...selfAndAncestors(parentOf(element))].find(
+      (box) => box !== document.body && box !== document.documentElement && !clips.has(box) && clipsSideways(box),
+    );
+  }
+
+  const clipsSideways = (box) => !ui.isInlineText(box) && styleOf(box).overflowX !== "visible";
+  const isFixed = (element) => [...selfAndAncestors(element)].some((item) => styleOf(item).position === "fixed");
+
+  /** Text that does not wrap can reach further than the box it stands in. */
+  function rightOf(element) {
+    const { right } = element.getBoundingClientRect();
+    const mayStickOut = element.scrollWidth > element.clientWidth + 1 && !clipsSideways(element);
+    if (!mayStickOut || ui.isInlineText(element)) return right + scrollX;
+    const range = document.createRange();
+    const texts = [...element.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE && node.data.trim());
+    const ends = texts.map((node) => {
+      range.selectNodeContents(node);
+      return range.getBoundingClientRect().right;
+    });
+    return Math.max(right, ...ends) + scrollX;
+  }
+
+  const endsOutside = (element) => rightOf(element) > document.documentElement.clientWidth + 1;
+  const widensPage = (element) =>
+    endsOutside(element) && clippers(element).every(({ box }) => box === element || endsOutside(box));
+
+  function ownerOfWidthWithoutContent(element, right) {
+    let owner = element;
+    for (const box of selfAndAncestors(parentOf(element))) {
+      if (rightOf(box) < right - 1 || !widensPage(box)) break;
+      owner = box;
+    }
+    return owner;
+  }
+
+  /** Hidden and transparent elements widen the page as well, so this does not ask whether they can be seen. */
+  function outermostContent() {
+    const wide = [...ui.elementsIn(document.body)].filter(
+      (element) => !element.ownerSVGElement && element.checkVisibility() && widensPage(element),
+    );
+    const parents = new Set(wide.map(parentOf));
+    const innermost = wide.filter((element) => !parents.has(element));
+    const furthest = Math.max(...innermost.map(rightOf));
+    return innermost.filter((element) => rightOf(element) >= furthest - 1);
+  }
+
+  function temporaryHiding() {
+    const shows = new Map();
+    const hide = (element) => {
+      if (!shows.has(element)) shows.set(element, hideForMeasuring(element));
+    };
+    return {
+      hide,
+      widthWith(element) {
+        shows.get(element)();
+        shows.delete(element);
+        const width = document.documentElement.scrollWidth;
+        hide(element);
+        return width;
+      },
+      showAll: () => [...shows.values()].reverse().forEach((show) => show()),
+    };
+  }
+
+  /** Tabs or columns beside each other are one cause. Blocks below each other are not. */
+  const isAlike = (a, b) =>
+    parentOf(a) === parentOf(b) &&
+    /flex|grid/.test(styleOf(parentOf(a)).display) &&
+    a.tagName === b.tagName &&
+    a.className === b.className &&
+    !a.id &&
+    !b.id;
+
+  function causesAmong(suspects, { right, excess, hiding, causes }) {
+    const widthWithout = document.documentElement.scrollWidth;
+    for (const element of suspects.slice(0, MAX_WIDTH_SUSPECTS)) {
+      if (causes.has(element.closest("table")) || hiding.widthWith(element) <= widthWithout + 1) continue;
+      const owner = ownerOfWidthWithoutContent(element, right);
+      const table = owner.closest("table");
+      const isRepeated = [...causes.values()].some((cause) => isAlike(cause.element, owner));
+      if (!isRepeated) causes.set(table ?? owner, { element: owner, excess });
+      if (table) hiding.hide(table);
+    }
+  }
+
+  function causesOfWidth() {
+    const page = document.documentElement;
+    const restoreScrolling = rememberScrolling();
+    const finishRestarted = rememberAnimations();
+    const isTooWide = () => page.scrollWidth > page.clientWidth + 1;
+    const deadline = performance.now() + MAX_WIDTH_TIME;
+    const hiding = temporaryHiding();
+    const causes = new Map();
+    try {
+      while (isTooWide()) {
+        if (performance.now() > deadline) {
+          ui.limitsReached.push("the page is so large that not everything that makes it too wide was looked for");
+          break;
+        }
+        const widthBefore = page.scrollWidth;
+        const suspects = outermostContent();
+        if (suspects.length === 0) break;
+        const right = Math.max(...suspects.map(rightOf));
+        suspects.forEach(hiding.hide);
+        const excess = widthBefore - page.clientWidth;
+        if (page.scrollWidth < widthBefore) causesAmong(suspects, { right, excess, hiding, causes });
+      }
+    } finally {
+      hiding.showAll();
+      finishRestarted();
+      restoreScrolling();
+    }
+    return [...causes.values()];
+  }
+
   function pageTooWide() {
     const page = document.documentElement;
     const excess = page.scrollWidth - page.clientWidth;
     if (excess <= 1 || isLocked("X")) return [];
-    const endsOutside = (element) => element.getBoundingClientRect().right + scrollX > page.clientWidth + 1;
-    const wide = shownElements(document.body).filter(
-      (element) =>
-        !element.ownerSVGElement &&
-        endsOutside(element) &&
-        clippers(parentOf(element)).every(({ box }) => endsOutside(box)),
-    );
-    const causes = wide.filter((element) => ![...element.children].some((child) => wide.includes(child)));
-    const furthestFirst = causes.sort((a, b) => b.getBoundingClientRect().right - a.getBoundingClientRect().right);
-    return (furthestFirst.length > 0 ? furthestFirst.slice(0, 3) : [document.body]).map((element) =>
-      finding("page-too-wide", element, `the page is ${excess}px wider than the screen because of this`),
-    );
+    const causes = causesOfWidth().slice(0, 3);
+    return (causes.length > 0 ? causes : [{ element: document.body, excess }]).map(({ element, excess }) => {
+      const box = scrollBoxLeftBehind(element);
+      const escape = box ? `. It is positioned past ${describe(box)}: give that box position:relative` : "";
+      return finding(
+        "page-too-wide",
+        element,
+        `the page is ${excess}px wider than the screen because of this${escape}`,
+      );
+    });
   }
 
   function canBeReadInFull({ element, text }) {
@@ -90,7 +246,6 @@
    */
   function cutAtScreenEdge(runs) {
     const screen = { left: -scrollX, right: isLocked("X") ? document.documentElement.clientWidth : Infinity };
-    const isFixed = (element) => [...selfAndAncestors(element)].some((item) => styleOf(item).position === "fixed");
     const boxes = controls().map((element) => ({ element, lines: [element.getBoundingClientRect()] }));
     return [...runs, ...boxes].flatMap((run) => {
       const { element } = run;
