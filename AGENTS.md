@@ -22,6 +22,19 @@ You can (but not must, you decide) only write doc-style comments when writing a 
 
 You should always write and run (regression) unit tests for new implementations
 
+Also add, when the change affects:
+
+- The behavior of a protocol, public API or file format that others depend on: a compatibility test against a real client or recorded data, for the oldest and newest supported versions if the project states them. Leave the full version matrix to CI.
+- Queries, schemas or other behavior that depends on a real database, queue or cache: an integration test against the real thing in a throwaway instance (a container, or a temporary file for embedded databases), not a mock.
+- Connection, retry, timeout or cleanup behavior: a test that injects the failure (drop, timeout, restart, duplicate).
+- State shared between threads, processes or async tasks: a test that forces the bad interleaving. Never use sleeps to order events.
+
+Reuse the project's existing suites first. Ask before adding a new test dependency. Keep slow or container-based tests out of the default test command when the project allows it.
+
+#### Test map
+
+Before your first code change in a project that has several test suites or commands, check its Project Conventions section for a test map. If there is none, add one, even when the section already exists. For each area of the code, record which suites cover it, the command to run them and what they need (such as Docker). Check that the listed names and commands match the real tests. Skip the map when a single command runs everything. Update it when suites change.
+
 ### Formatting
 
 You should always format a file after having done with it to make sure a user edit never cause a whole file to shift
@@ -32,9 +45,10 @@ Before committing a non-trivial change (skip for typos and config tweaks), in th
 
 1. Run the `comment-sicko` agent on the diff. It edits files, so it runs first.
 2. Run the `code-reviewer` agent on the resulting diff, passing only the diff and not your own conclusions.
-3. If the diff changes runtime behavior (skip for docs, config and styling), run the `code-verifier` agent on the same diff, also without your own conclusions. It works in a disposable copy, so it can run alongside the reviewer.
-4. If the diff changes what people see, run the `check-ui` skill on the pages it touches.
-5. Fix the real findings and add the missing tests the verifier reports, writing the ones it only describes and checking that each asserts intended behavior, then re-run the tests and the formatter.
+3. If the project has a test map, run the suites it lists for the changed areas. If one cannot run, say so instead of skipping it silently.
+4. If the diff changes runtime behavior (skip for docs, config and styling), run the `code-verifier` agent on the same diff, also without your own conclusions. It works in a disposable copy, so it can run alongside the reviewer.
+5. If the diff changes what people see, run the `check-ui` skill on the pages it touches.
+6. Fix the real findings and add the missing tests the verifier reports, writing the ones it only describes and checking that each asserts intended behavior, then re-run the tests, including the test map's suites for the areas you touched, and the formatter.
 
 ## Git
 
